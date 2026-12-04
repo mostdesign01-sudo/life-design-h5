@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#141c44">
   <title>你的小星球 · 设计人生蓝图</title>
   <meta name="description" content="在一颗小星球上走一圈，用泉水、工坊、晚霞和双生灯照见你的健康、工作、娱乐与爱。设计人生蓝图的 3D 第一站。">
@@ -499,6 +499,7 @@
       .hud-actions .hide-sm { display: none; }
     }
   </style>
+  <link rel="stylesheet" href="./planet/journey.css">
 </head>
 <body class="is-intro">
   <canvas id="scene" aria-label="你的小星球 3D 场景"></canvas>
@@ -510,6 +511,7 @@
         <span class="quest-title" id="questTitle">星球巡礼</span>
         <span class="quest-count" id="questCount">0 / 6</span>
       </button>
+      <div class="quest-progress" id="questProgress" aria-hidden="true"></div>
       <ul class="quest-list" id="questList"></ul>
     </div>
     <div class="hud-actions">
@@ -521,23 +523,36 @@
 
   <div class="hint" id="hint" style="opacity:0">点一下发光的地名，旅人会自己走过去</div>
   <button class="interact-btn" id="interactBtn" type="button" hidden>查看</button>
+  <div class="route-dock" id="routeDock" hidden><span id="routeStatus"></span><button type="button" id="routeNext">去下一站</button></div>
   <div class="joystick" id="joystick"><div class="joystick-knob" id="joystickKnob"></div></div>
 
   <div class="sheet-backdrop" id="sheetBackdrop"></div>
-  <section class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+  <section class="sheet" id="sheet" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
     <div class="sheet-grip"></div>
     <div id="sheetBody"></div>
   </section>
 
   <div class="intro" id="intro">
-    <div class="intro-kicker">设计人生 · 第一站</div>
-    <h1>你的小星球</h1>
-    <p>泉水、工坊、晚霞、双生灯，<br>是你的健康、工作、娱乐和爱。<br>缠绕藤是此刻的困扰，<br>走完一圈，日记会把它们画成一张明信片。</p>
-    <button class="btn btn-primary" id="startBtn" type="button">降落</button>
-    <small>约 3 分钟 · 6 个小站 · 有轻柔的声音</small>
+    <div class="intro-panel">
+      <div class="intro-edition"><span class="intro-kicker">设计人生 · 星球手记</span><span class="intro-index">01 / 06</span></div>
+      <h1>你的小星球</h1>
+      <p>绕自己的星球走一圈，看看此刻最想照看哪一处。最后，带走一张明信片。</p>
+      <ul class="intro-stops" aria-label="四个地标"><li>泉水 · 健康</li><li>工坊 · 工作</li><li>晚霞 · 娱乐</li><li>双生灯 · 爱</li></ul>
+      <div class="intro-actions">
+        <button class="btn btn-primary" id="startBtn" type="button">带我去第一站</button>
+        <button class="btn btn-ghost" id="freeExploreBtn" type="button">自由探索</button>
+      </div>
+      <small>约 3 分钟 · 6 个小站 · 可以随时回来</small>
+    </div>
   </div>
 
-  <div class="loading" id="loading">正在靠近你的星球…</div>
+  <div class="loading" id="loading"><div class="loading-body">正在靠近你的星球…<br><a class="fallback-entry" href="./index.html">改用简洁问卷版</a></div></div>
+  <script>
+    setTimeout(() => {
+      const loading = document.getElementById("loading");
+      if (!loading.classList.contains("is-hidden")) loading.classList.add("has-fallback");
+    }, 4500);
+  </script>
   <div class="toast" id="toast" role="status"></div>
 
   <script type="importmap">

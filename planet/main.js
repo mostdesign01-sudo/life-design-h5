@@ -3,7 +3,7 @@ import { createWorld, buildTraveler, surfaceRadius, POLE, SUN, R } from "./world
 import { TRAVELER_DROP } from "./props.js";
 import {
   loadLifeState, saveLifeState, loadPlanetState, savePlanetState,
-  markCompleted, classifyProblem, requestCoreProblemCoach, dashboardItems, hasRiskSignal, SUPPORT_TEXT
+  markCompleted, classifyProblem, requestCoreProblemCoach, getSavedCoreProblemCoach, dashboardItems, hasRiskSignal, SUPPORT_TEXT
 } from "./state.js";
 import { createSound } from "./sound.js";
 
@@ -80,6 +80,11 @@ const els = {
   questList: document.getElementById("questList"),
   questTitle: document.getElementById("questTitle"),
   questCount: document.getElementById("questCount"),
+  questProgress: document.getElementById("questProgress"),
+  routeDock: document.getElementById("routeDock"),
+  routeNext: document.getElementById("routeNext"),
+  routeStatus: document.getElementById("routeStatus"),
+  freeExplore: document.getElementById("freeExploreBtn"),
   overviewBtn: document.getElementById("overviewBtn"),
   soundBtn: document.getElementById("soundBtn"),
   hint: document.getElementById("hint"),
@@ -245,7 +250,7 @@ function renderQuests() {
   els.questTitle.textContent = `星球 ${planet.code}`;
   els.questCount.textContent = `${done} / ${QUESTS.length}`;
   els.questList.innerHTML = QUESTS.map((q, i) => `
-    <li class="${isDone(q.id) ? "is-done" : ""}">
+    <li class="${isDone(q.id) ? "is-done" : ""}" data-station="${q.id}">
       <button type="button" data-goto="${q.id}">
         <span class="quest-dot">${isDone(q.id) ? "✓" : i + 1}</span>
         <span>${q.name}</span>
@@ -254,6 +259,10 @@ function renderQuests() {
     </li>
   `).join("");
   const next = nextQuest();
+  els.questProgress.innerHTML = QUESTS.map(q => `<span class="${isDone(q.id) ? "is-done" : ""}"></span>`).join("");
+  els.routeDock.hidden = !next;
+  els.routeStatus.textContent = `已走过 ${done} / ${QUESTS.length} 站`;
+  if (next) els.routeNext.textContent = `去${next.name}`;
   const diaryWritten = isDone("sign");
   const diaryReady = diaryPrerequisites().length === 0;
   world.setDiaryReady(diaryReady, diaryWritten);
@@ -270,6 +279,11 @@ function renderQuests() {
 els.questHead.addEventListener("click", () => {
   const collapsed = els.questCard.classList.toggle("is-collapsed");
   els.questHead.setAttribute("aria-expanded", String(!collapsed));
+});
+
+els.routeNext.addEventListener("click", () => {
+  const next = nextQuest();
+  if (next) goTo(next.id);
 });
 
 els.questList.addEventListener("click", event => {
@@ -289,6 +303,7 @@ const labelEls = [
   const el = document.createElement("div");
   el.className = `obj-label${item.far ? " is-far" : ""}`;
   el.textContent = item.text;
+  el.dataset.station = item.id;
   if (item.sub) {
     const sub = document.createElement("small");
     sub.textContent = item.sub;
@@ -357,7 +372,10 @@ function standFromBench() {
 }
 
 function openSheet(state, html) {
+  if (!sheetState) state.returnFocus = document.activeElement;
   sheetState = state;
+  document.body.classList.add("has-sheet");
+  els.sheet.dataset.station = state.focusId || "";
   player.sitting = false;
   if (state.focusId === "bench") {
     player.standTarget = null;
@@ -372,6 +390,7 @@ function openSheet(state, html) {
   if (!els.sheet.classList.contains("is-open")) sound.open();
   els.sheet.classList.add("is-open");
   els.sheetBackdrop.classList.add("is-open");
+  els.sheet.focus({ preventScroll: true });
   els.interactBtn.hidden = true;
   autoTarget = null;
   if (state.focusId) {
@@ -384,7 +403,11 @@ function closeSheet() {
   if (!sheetState) return;
   const state = sheetState;
   sheetState = null;
+  document.body.classList.remove("has-sheet");
   els.sheet.classList.remove("is-open");
+  if (state.returnFocus instanceof HTMLElement && state.returnFocus !== document.body) {
+    state.returnFocus.focus({ preventScroll: true });
+  }
   els.sheetBackdrop.classList.remove("is-open");
   if (cam.mode === "focus") cam.mode = "follow";
   if (state.focusId === "bench") standFromBench();
@@ -392,6 +415,20 @@ function closeSheet() {
 }
 
 els.sheetBackdrop.addEventListener("click", closeSheet);
+document.addEventListener("keydown", event => {
+  if (!sheetState) return;
+  if (event.key === "Escape") { event.preventDefault(); closeSheet(); return; }
+  if (event.key !== "Tab") return;
+  const controls = [...els.sheet.querySelectorAll('button:not([disabled]), a[href], textarea:not([disabled]), input:not([disabled])')]
+    .filter(el => el.getClientRects().length);
+  const first = controls[0];
+  const last = controls.at(-1);
+  if (!first) { event.preventDefault(); return; }
+  if (!controls.includes(document.activeElement) || (event.shiftKey && document.activeElement === first) || (!event.shiftKey && document.activeElement === last)) {
+    event.preventDefault();
+    (event.shiftKey ? last : first).focus();
+  }
+});
 
 els.sheetBody.addEventListener("click", event => {
   const action = event.target.closest("[data-action]")?.dataset.action;
@@ -502,13 +539,6 @@ function nextQuestLabel() {
   return next ? `去下一站：${next.name}` : "回到星球";
 }
 
-function problemFeedback(p) {
-  if (p.gravity > p.designable) {
-    return "有些现实不是靠更努力就能改变的。先认出这堵墙，不再和它较劲，然后看看在墙内还能往哪儿走。认出它不是认输，是省下力气。";
-  }
-  return "这件事里，能动手的部分不少。不用马上找到唯一答案，先挑一小步试试：找一个人聊聊，或者做一个这周就能完成的小实验。";
-}
-
 function supportHTML(coach = {}) {
   return `
     <div class="coach is-support">
@@ -530,7 +560,7 @@ function supportFor(coach) {
 function coachHTML(coach) {
   if (!coach) return "";
   if (coach.status === "loading") {
-    return `<div class="coach"><span class="coach-label">AI 关键追问</span><p>星球在想一个值得问你的问题，稍等一下。</p></div>`;
+    return `<div class="coach" role="status"><span class="coach-label">AI 关键追问</span><p>星球在整理你的回答。你也可以先去下一站。</p></div>`;
   }
   // When the AI can't be reached, leave it out: the fixed feedback above stands on its own.
   if (coach.status === "error") return "";
@@ -555,11 +585,6 @@ function coachHTML(coach) {
   `;
 }
 
-function radarHTML(p) {
-  const old = Math.round(p.gravity / 10);
-  return `<p class="sheet-question" style="font-weight:500">这团藤里，大约 <strong>${old} 成</strong>是拔不动的老藤，<strong>${10 - old} 成</strong>是可以动手的新芽。</p>`;
-}
-
 function openProblem() {
   const existing = life.answers.coreProblem || "";
   openSheet({
@@ -567,11 +592,12 @@ function openProblem() {
     actions: {
       submit() {
         const text = document.getElementById("problemInput").value.trim();
-        if (text.length < 12) {
+        if (text.length < 4) {
           document.getElementById("problemWarn").textContent = "再具体一点点。至少写出一个场景、一个感受，或一个你已经尝试过的动作。";
           return;
         }
         if (text !== life.answers.coreProblem) {
+          latestCoachRequest += 1;
           delete life.aiCoach.coreProblem;
           if (life.answers.followups) delete life.answers.followups.coreProblem;
         }
@@ -581,15 +607,15 @@ function openProblem() {
         persist();
         syncWorld();
         celebrate("vine", 7);
-        showProblemResult(true);
+        showProblemResult(false);
       }
     }
   }, `
     <div class="sheet-kicker">缠绕藤 · 核心困扰</div>
     <h2 class="sheet-title" id="sheetTitle">星球上缠着一团藤。</h2>
     <p class="sheet-story">有些藤是老根，扎得比你想的深，硬拔只会把自己耗干；有些只是新冒的芽，一伸手就能动。先认出哪部分是哪部分。</p>
-    <p class="sheet-question">现在最让你焦虑、最想解决的那个人生问题是什么？</p>
-    <textarea id="problemInput" placeholder="比如：我明明想换一种工作方式，但一直卡在收入、安全感、家人期待和自我怀疑之间……">${escapeHTML(existing)}</textarea>
+    <p class="sheet-question">最近哪一件事，让你觉得卡住了？写一个具体时刻就好。</p>
+    <textarea id="problemInput" maxlength="500" aria-label="此刻的困扰" placeholder="比如：我明明想换一种工作方式，但一直卡在收入、安全感、家人期待和自我怀疑之间……">${escapeHTML(existing)}</textarea>
     <p class="sheet-warn" id="problemWarn"></p>
     <div class="sheet-actions">
       <button class="btn btn-ghost" type="button" data-action="close">再想想</button>
@@ -601,7 +627,6 @@ function openProblem() {
 let latestCoachRequest = 0;
 
 function showProblemResult(requestCoach) {
-  const p = life.problem;
   const actionsHTML = `
     <div class="sheet-actions">
       <button class="btn btn-ghost" type="button" data-action="rewrite">改写</button>
@@ -616,13 +641,20 @@ function showProblemResult(requestCoach) {
     ${actionsHTML}
   ` : `
     <div class="sheet-kicker">缠绕藤 · 核心困扰</div>
-    <h2 class="sheet-title" id="sheetTitle">${escapeHTML(p.label)}</h2>
-    ${radarHTML(p)}
-    <p class="reaction">${problemFeedback(p)}</p>
+    <h2 class="sheet-title" id="sheetTitle">先把这件事拆小一点。</h2>
+    <p class="reaction">先分开想：这周有哪些条件暂时不变？哪件事不用等条件变了，也可以先试一下？</p>
     ${coachHTML(coach)}
+    ${!coach || coach.status === "error" ? `
+      <div class="coach coach-invite">
+        <p><strong>想让星球根据你的回答追问一句？</strong></p>
+        <p class="coach-hint">点了才会把四项评分和这段困扰发送给 AI。不写姓名等个人信息，也可以直接去下一站。</p>
+        ${coach?.status === "error" ? '<p class="coach-hint" role="status">这次没有拿到 AI 反馈，可以重试或继续。</p>' : ""}
+        <button class="btn btn-ghost" type="button" data-action="askCoach">${coach?.status === "error" ? "重试 AI 追问" : "帮我理一理"}</button>
+      </div>` : ""}
     ${actionsHTML}
   `;
   const actions = {
+    askCoach() { showProblemResult(true); },
     rewrite() {
       closeSheet();
       openProblem();
@@ -640,7 +672,7 @@ function showProblemResult(requestCoach) {
   } else {
     openSheet({ focusId: "vine", actions, token }, "");
   }
-  const existing = life.aiCoach.coreProblem;
+  const existing = getSavedCoreProblemCoach(life);
   if (!requestCoach) {
     els.sheetBody.innerHTML = render(existing);
     return;
@@ -769,7 +801,7 @@ function showPostcard() {
     <div class="sheet-kicker">星球日记 · 明信片</div>
     <h2 class="sheet-title" id="sheetTitle">这是你的星球，现在的样子。</h2>
     <p class="sheet-story">${touch ? "长按图片可以保存。" : ""}这只是这一季的快照，过一阵再来，它会因为你做的小事而变。</p>
-    <div class="postcard-wrap"><img src="${url}" alt="我的小星球明信片"></div>
+    <div class="postcard-wrap"><img src="${url}" alt="我的小星球明信片：地标与四项自评，不包含困扰或日记原文"></div>
     <div class="sheet-actions is-sticky">
       ${canShare
         ? `<button class="btn btn-primary" type="button" data-action="share">分享明信片</button>`
@@ -955,7 +987,7 @@ function makePostcard(linkText = SHARE_HOST) {
   ctx.fillText(line2, 72, 276);
   track("0px");
 
-  // Lower block on one rhythm: scores, a hairline, the vine note, then the footer row.
+  // Lower block: scores and a public caption only. Private reflections stay in the journey.
   const d = life.answers.dashboard;
   const cardIcons = { health: "泉水", work: "工坊", play: "晚霞", love: "双生灯" };
   dashboardItems.forEach((item, i) => {
@@ -975,20 +1007,14 @@ function makePostcard(linkText = SHARE_HOST) {
   ctx.fillStyle = "#e8ddd0";
   ctx.fillRect(72, 1190, W - 144, 2);
 
-  if (life.problem) {
-    const old = Math.round(life.problem.gravity / 10);
-    ctx.fillStyle = "#c95a26";
-    ctx.fillRect(72, 1232, 28, 3);
-    ctx.fillStyle = "#4f5570";
-    ctx.font = `500 22px ${font}`;
-    track("4px");
-    ctx.fillText("缠绕藤 · 核心困扰", 114, 1242);
-    ctx.fillStyle = "#2f3756";
-    ctx.font = `600 34px ${serif}`;
-    track("2px");
-    ctx.fillText(`${old} 成老藤，${10 - old} 成是可以动手的新芽`, 72, 1292);
-    track("0px");
-  }
+  ctx.fillStyle = "#806550";
+  ctx.font = `500 24px ${font}`;
+  track("2px");
+  ctx.fillText("一张此刻的星球地图", 72, 1242);
+  track("0px");
+  ctx.fillStyle = "#4f5570";
+  ctx.font = `400 26px ${font}`;
+  ctx.fillText("不需要一下子改变什么，下次再来走走。", 72, 1306);
 
   if (linkText !== null) {
     ctx.fillStyle = "#2f3756";
@@ -1089,9 +1115,7 @@ function renderIntro() {
   els.intro.querySelector("p").innerHTML = next
     ? `你已经走过 ${done} 站，还剩 ${QUESTS.length - done} 站。<br>星球替你记着，接着走就好。`
     : "星球还是你离开时的样子。<br>过了一阵，分数也许已经不一样了。<br>回去走走，改一改，再画一张新的明信片。";
-  els.startBtn.textContent = "回到星球";
-  els.startBtn.style.letterSpacing = "0.2em";
-  els.startBtn.style.paddingLeft = "calc(18px + 0.2em)";
+  els.startBtn.textContent = next ? `继续：${next.name}` : "回到星球";
   els.intro.querySelector("small").textContent = next ? `下一站 · ${next.name}` : "6 个小站都走过了 · 随时可以改";
 }
 
@@ -1108,15 +1132,23 @@ if (window.visualViewport) {
   vv.addEventListener("scroll", fitSheet);
 }
 
-els.startBtn.addEventListener("click", () => {
+function land(guided) {
   sound.start();
   setFollow();
-  // The hint stays until the visitor first moves or taps something.
   els.hint.style.opacity = "1";
-});
+  const next = nextQuest();
+  if (guided && next) {
+    els.routeNext.focus({ preventScroll: true });
+    goTo(next.id);
+  } else {
+    els.questHead.focus({ preventScroll: true });
+  }
+}
+els.startBtn.addEventListener("click", () => land(true));
+els.freeExplore.addEventListener("click", () => land(false));
 
 // Height of the top HUD row (title card and buttons) that close-ups keep their subject out of.
-const HUD_HEIGHT = 104;
+const HUD_HEIGHT = 112;
 const desired = { dir: new THREE.Vector3(), look: new THREE.Vector3(), up: new THREE.Vector3(), view: 18 };
 // Camera elevation above the ground plane: the classic isometric angle, a little steeper.
 const ELEVATION = THREE.MathUtils.degToRad(38);

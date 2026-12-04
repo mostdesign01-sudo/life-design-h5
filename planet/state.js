@@ -154,17 +154,28 @@ function coachUrl() {
 
 // Same request index.html sends after the coreProblem step; the result is stored in
 // state.aiCoach.coreProblem with the same signature so the questionnaire reuses it.
+function coreProblemSignature(state) {
+  return hashText(JSON.stringify({ dashboard: state.answers.dashboard, coreProblem: state.answers.coreProblem }));
+}
+
+export function getSavedCoreProblemCoach(state) {
+  const saved = state.aiCoach.coreProblem;
+  return saved?.signature === coreProblemSignature(state) ? saved : undefined;
+}
+
 export async function requestCoreProblemCoach(state) {
-  const input = { dashboard: state.answers.dashboard, coreProblem: state.answers.coreProblem };
-  const signature = hashText(JSON.stringify(input));
-  const existing = state.aiCoach.coreProblem;
-  if (existing?.status === "done" && existing.signature === signature) return existing;
+  const signature = coreProblemSignature(state);
+  const existing = getSavedCoreProblemCoach(state);
+  if (existing?.status === "done") return existing;
+  const dashboard = Object.fromEntries(["health", "work", "play", "love"].map(key => [key, state.answers.dashboard[key]]));
+  const input = { dashboard, coreProblem: state.answers.coreProblem };
 
   const url = coachUrl();
   if (!url) return { signature, status: "error", error: "AI 接口地址无效，已先保留固定反馈。" };
   try {
     const response = await fetch(url, {
       method: "POST",
+      signal: AbortSignal.timeout(18000),
       headers: {
         "Content-Type": "application/json",
         "X-Life-Design-User": getAiUserId()
@@ -175,12 +186,14 @@ export async function requestCoreProblemCoach(state) {
         generatedAt: new Date().toISOString(),
         answers: input,
         // Nothing comes before this stop but the dashboard, which is already in the answers.
-        context: { earlierAnswers: {}, earlierCoach: [] },
-        problemRadar: state.problem || classifyProblem(state.answers.coreProblem || "")
+        context: { earlierAnswers: {}, earlierCoach: [] }
       })
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || data.message || `接口返回 ${response.status}`);
+    if (!data.coach || !["question", "prototype"].every(key => typeof data.coach[key] === "string" && data.coach[key].trim())) {
+      throw new Error("没有收到完整的 AI 追问");
+    }
     return { signature, status: "done", result: data.coach, model: data.model || "", generatedAt: new Date().toISOString() };
   } catch (error) {
     const offline = error instanceof TypeError;
