@@ -154,8 +154,12 @@ function coachUrl() {
 
 // Same request index.html sends after the coreProblem step; the result is stored in
 // state.aiCoach.coreProblem with the same signature so the questionnaire reuses it.
+function coachDashboard(state) {
+  return Object.fromEntries(["health", "work", "play", "love"].map(key => [key, state.answers.dashboard[key]]));
+}
+
 function coreProblemSignature(state) {
-  return hashText(JSON.stringify({ dashboard: state.answers.dashboard, coreProblem: state.answers.coreProblem }));
+  return hashText(JSON.stringify({ dashboard: coachDashboard(state), coreProblem: state.answers.coreProblem }));
 }
 
 export function getSavedCoreProblemCoach(state) {
@@ -167,7 +171,7 @@ export async function requestCoreProblemCoach(state) {
   const signature = coreProblemSignature(state);
   const existing = getSavedCoreProblemCoach(state);
   if (existing?.status === "done") return existing;
-  const dashboard = Object.fromEntries(["health", "work", "play", "love"].map(key => [key, state.answers.dashboard[key]]));
+  const dashboard = coachDashboard(state);
   const input = { dashboard, coreProblem: state.answers.coreProblem };
 
   const url = coachUrl();

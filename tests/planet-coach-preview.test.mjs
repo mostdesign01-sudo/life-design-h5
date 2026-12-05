@@ -31,6 +31,8 @@ test("preview sends only four scores and the concern and can reuse a matching su
     state.aiCoach.coreProblem = result;
     assert.equal(await requestCoreProblemCoach(state), result);
     assert.equal(count, 1);
+    state.answers.dashboard.note = "更新的本地日记";
+    assert.equal(getSavedCoreProblemCoach(state), result);
     state.answers.dashboard.work = 7;
     assert.equal(getSavedCoreProblemCoach(state), undefined);
   } finally { globalThis.fetch = originalFetch; }

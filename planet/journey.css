@@ -110,3 +110,13 @@
 }
 @media (max-width: 360px) { .hud-top { gap: 5px; left: 7px; right: 7px; } .hud-actions { gap: 5px; } .icon-btn { padding: 0 9px; } .quest-card { min-width: 0; } }
 @media (prefers-reduced-motion: reduce) { .intro, .sheet { transition: none; } .obj-label.is-next { animation: none; } }
+
+/* Keep the concern action reachable on short screens, including keyboard resize on iOS. */
+.sheet.keyboard-open[data-station="vine"] { --safe-bottom: 0px; padding-top: 12px; }
+.sheet.keyboard-open[data-station="vine"] #problemInput { min-height: 64px; }
+.sheet.keyboard-open[data-station="vine"] .sheet-story { margin-bottom: 8px; line-height: 1.4; }
+@media (max-height: 600px) {
+  .sheet[data-station="vine"] { --safe-bottom: 0px; padding-top: 12px; }
+  .sheet[data-station="vine"] #problemInput { min-height: 64px; }
+  .sheet[data-station="vine"] .sheet-story { margin-bottom: 8px; line-height: 1.4; }
+}

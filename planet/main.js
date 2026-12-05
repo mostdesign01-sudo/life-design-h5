@@ -617,7 +617,7 @@ function openProblem() {
     <p class="sheet-question">最近哪一件事，让你觉得卡住了？写一个具体时刻就好。</p>
     <textarea id="problemInput" maxlength="500" aria-label="此刻的困扰" placeholder="比如：我明明想换一种工作方式，但一直卡在收入、安全感、家人期待和自我怀疑之间……">${escapeHTML(existing)}</textarea>
     <p class="sheet-warn" id="problemWarn"></p>
-    <div class="sheet-actions">
+    <div class="sheet-actions is-sticky">
       <button class="btn btn-ghost" type="button" data-action="close">再想想</button>
       <button class="btn btn-primary" type="button" data-action="submit">${existing ? "重新看看" : "种下它"}</button>
     </div>
@@ -1125,8 +1125,9 @@ if (window.visualViewport) {
   const vv = window.visualViewport;
   const fitSheet = () => {
     const keyboard = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+    els.sheet.classList.toggle("keyboard-open", keyboard > 80);
     els.sheet.style.bottom = keyboard > 80 ? `${keyboard}px` : "";
-    els.sheet.style.maxHeight = keyboard > 80 ? `${Math.max(240, vv.height - 12)}px` : "";
+    els.sheet.style.maxHeight = keyboard > 80 ? `${Math.max(0, vv.height - 12)}px` : "";
   };
   vv.addEventListener("resize", fitSheet);
   vv.addEventListener("scroll", fitSheet);

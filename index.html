@@ -2722,6 +2722,7 @@
     }
 
     function renderFeedback(step) {
+      if (state.mode === "feedback" && shouldUseAiCoach(step)) updateStepFeedback(step);
       const feedback = state.feedback[step.id];
       if (state.mode === "feedback" && feedback) {
         els.feedbackBox.innerHTML = feedback;
@@ -2741,11 +2742,15 @@
       return (hash >>> 0).toString(36);
     }
 
+    function dashboardScores(dashboard = {}) {
+      return Object.fromEntries(dashboardItems.map(({ key }) => [key, dashboard[key]]));
+    }
+
     function coachInputForStep(stepId) {
       const answers = state.answers || {};
       if (stepId === "coreProblem") {
         return {
-          dashboard: answers.dashboard,
+          dashboard: dashboardScores(answers.dashboard),
           coreProblem: answers.coreProblem
         };
       }
@@ -2779,7 +2784,7 @@
       const focus = coachInputForStep(stepId);
       const earlierAnswers = {};
       steps.slice(0, index).forEach(item => {
-        const value = answers[item.id];
+        const value = item.id === "dashboard" ? dashboardScores(answers.dashboard) : answers[item.id];
         if (value === undefined || value === "" || item.id in focus) return;
         earlierAnswers[item.id] = value;
       });
@@ -2824,7 +2829,15 @@
     }
 
     function renderCoachFeedback(coachState, stepId) {
-      if (!coachState) return "";
+      const consent = stepId === "coreProblem"
+        ? "点了才发送四项评分和这段困扰；仪表盘备注留在本机。"
+        : "点了才发送本题、之前相关的回答和 AI 追问回复；仪表盘备注留在本机。";
+      const ask = (retry = false) => `
+        <p class="coach-hint">${consent}</p>
+        <button type="button" class="secondary-button" data-ask-coach>${retry ? "重试 AI 追问" : "帮我理一理"}</button>`;
+      if (!coachState) return `<div class="coach-card is-muted">
+        <span class="coach-label">可选 AI 追问</span>${ask()}
+      </div>`;
       if (coachState.status === "loading") {
         return `
           <div class="coach-card is-loading">
@@ -2837,7 +2850,7 @@
         return `
           <div class="coach-card is-muted">
             <span class="coach-label">AI 关键追问</span>
-            <p>${escapeHTML(coachState.error || "这次 AI 追问暂时不可用。你可以继续往下走，固定流程不会受影响。")}</p>
+            <p>${escapeHTML(coachState.error || "这次 AI 追问暂时不可用。你可以继续往下走，固定流程不会受影响。")}</p>${ask(true)}
           </div>
         `;
       }
@@ -2875,7 +2888,7 @@
         state.feedback[step.id] = supportCard();
         return;
       }
-      state.feedback[step.id] = `${base}${renderCoachFeedback(coach, step.id)}`;
+      state.feedback[step.id] = `${base}${shouldUseAiCoach(step) ? renderCoachFeedback(coach, step.id) : ""}`;
     }
 
     function submitCurrentStep() {
@@ -2896,18 +2909,8 @@
         state.problem = classifyProblem(state.answers.coreProblem);
       }
 
-      let shouldRequestCoach = false;
-      if (shouldUseAiCoach(step)) {
-        const signature = coachSignature(step.id);
-        const existing = state.aiCoach?.[step.id];
-        if (!existing || existing.signature !== signature || existing.status === "error") {
-          state.aiCoach[step.id] = {
-            signature,
-            status: "loading",
-            requestedAt: new Date().toISOString()
-          };
-          shouldRequestCoach = true;
-        }
+      if (shouldUseAiCoach(step) && state.aiCoach?.[step.id]?.signature !== coachSignature(step.id)) {
+        delete state.aiCoach[step.id];
       }
       updateStepFeedback(step);
       markCompleted(step.id);
@@ -2918,7 +2921,7 @@
       }
 
       render();
-      if (shouldRequestCoach) requestAiCoach(step.id, state.aiCoach[step.id].signature);
+
     }
 
     function collectCurrentInput(step) {
@@ -3109,7 +3112,7 @@
       render();
     }
 
-    function generateReport() {
+    function generateReport({ includeNote = true } = {}) {
       const a = state.answers;
       const d = a.dashboard || {};
       const problem = state.problem || classifyProblem(a.coreProblem || "");
@@ -3129,7 +3132,7 @@
         <h2>你在这里</h2>
         <p>这份蓝图从四个仪表盘开始，不是为了给你贴标签，而是为了看见你现在站在哪里。你的健康是 <strong>${scoreText(d.health)}</strong>，工作是 <strong>${scoreText(d.work)}</strong>，娱乐是 <strong>${scoreText(d.play)}</strong>，爱是 <strong>${scoreText(d.love)}</strong>。最低的一项是 <strong>${escapeHTML(low.label)}</strong>，最高的一项是 <strong>${escapeHTML(high.label)}</strong>。</p>
         <p>最低项不是你的失败，它更像仪表盘上的红灯。红灯的意义不是羞辱驾驶员，而是提醒系统里有一块已经不能再靠忍耐维持。你写下的观察是：</p>
-        <div class="quote">${formatText(d.note || "暂未填写。")}</div>
+        <div class="quote">${formatText(includeNote ? d.note || "暂未填写。" : "此备注仅留在本机。")}</div>
         <p>如果有人不听你怎么解释，只看你的行为，他可能会判断：你一边想要改变，一边也在保护某种安全感。这个保护不丢人，它过去也许救过你；但如果它开始让你错过生命，就值得被重新设计。</p>
 
         <h2>真问题</h2>
@@ -3409,11 +3412,11 @@
 
     function buildAiPayload() {
       collectCurrentInput(currentStep());
-      const fixedReportText = els.reportContent.innerText.trim() || generateReport().replace(/<[^>]+>/g, "");
+      const fixedReportText = generateReport({ includeNote: false }).replace(/<[^>]+>/g, "");
       return {
         version: "life-design-h5-v1",
         generatedAt: new Date().toISOString(),
-        answers: state.answers,
+        answers: { ...state.answers, dashboard: dashboardScores(state.answers.dashboard) },
         problemRadar: state.problem || classifyProblem(state.answers.coreProblem || ""),
         fixedReportText,
         coachNotes: steps.map(item => coachNote(item.id)).filter(Boolean),
@@ -3431,8 +3434,7 @@
         stepId,
         generatedAt: new Date().toISOString(),
         answers: coachInputForStep(stepId),
-        context: coachContextForStep(stepId),
-        problemRadar: state.problem || classifyProblem(state.answers.coreProblem || "")
+        context: coachContextForStep(stepId)
       };
     }
 
@@ -3457,6 +3459,7 @@
             "Content-Type": "application/json",
             "X-Life-Design-User": getAiUserId()
           },
+          signal: AbortSignal.timeout(18000),
           body: JSON.stringify(buildCoachPayload(stepId))
         });
         const data = await response.json().catch(() => ({}));
@@ -3464,6 +3467,10 @@
           if (data.quota) updateQuotaStatus(data.quota);
           throw new Error(data.error || data.message || `接口返回 ${response.status}`);
         }
+        if (!data.coach || (data.coach.safety !== "support" && ![data.coach.question, data.coach.prototype].every(value => typeof value === "string" && value.trim()))) {
+          throw new Error("没有收到完整的 AI 追问，可以继续。");
+        }
+        if (state.aiCoach[stepId]?.signature !== signature) return;
         state.aiCoach[stepId] = {
           signature,
           status: "done",
@@ -3473,6 +3480,7 @@
         };
         updateQuotaStatus(data.quota);
       } catch (error) {
+        if (state.aiCoach[stepId]?.signature !== signature) return;
         state.aiCoach[stepId] = {
           signature,
           status: "error",
@@ -3491,6 +3499,8 @@
       let endpoint = getAiEndpoint();
       if (!endpoint) endpoint = configureAiEndpoint();
       if (!endpoint) return;
+
+      if (!window.confirm("将把问卷回答和追问回复发送给 AI 生成蓝图，仪表盘备注不会发送。继续吗？")) return;
 
       els.aiReportBox.hidden = false;
       els.aiStatus.textContent = "AI 正在阅读你的回答，生成深度蓝图……";
@@ -3665,6 +3675,17 @@
       if (step && hasRiskSignal(event.target.value)) renderFeedback(step);
     });
 
+    els.feedbackBox.addEventListener("click", event => {
+      if (!event.target.closest("[data-ask-coach]")) return;
+      const step = currentStep();
+      if (state.mode !== "feedback" || !shouldUseAiCoach(step)
+        || hasRiskSignal([state.answers[step.id], state.answers.followups?.[step.id]?.answer])) return;
+      const signature = coachSignature(step.id);
+      state.aiCoach[step.id] = { signature, status: "loading", requestedAt: new Date().toISOString() };
+      updateStepFeedback(step);
+      renderFeedback(step);
+      requestAiCoach(step.id, signature);
+    });
     els.mainButton.addEventListener("click", submitCurrentStep);
     els.backButton.addEventListener("click", moveBack);
     els.skipButton.addEventListener("click", skipCurrent);
