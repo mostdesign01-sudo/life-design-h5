@@ -7,11 +7,10 @@ import {
 const GROUND_GLSL = /* glsl */`
   ${NOISE_GLSL}
   vec3 meadowOf(float p) {
-    // Soft, unified pastel-lush greens: a tight tonal range reads as a calm, storybook meadow
-    // rather than mottled patches.
-    vec3 a = vec3(0.560, 0.775, 0.340);
-    vec3 b = vec3(0.395, 0.665, 0.315);
-    vec3 c = vec3(0.255, 0.540, 0.330);
+    // Broad bands of sage and moss, not high-frequency detail, should read on a phone.
+    vec3 a = vec3(0.50, 0.60, 0.34);
+    vec3 b = vec3(0.37, 0.49, 0.27);
+    vec3 c = vec3(0.26, 0.38, 0.22);
     return p < 0.5 ? mix(a, b, p * 2.0) : mix(b, c, (p - 0.5) * 2.0);
   }
   vec3 strawOf(float p) {
@@ -22,7 +21,7 @@ const GROUND_GLSL = /* glsl */`
   }
   float fieldPatch(vec3 d) {
     float v = sin(d.x * 2.0 + 0.7) * sin(d.y * 2.4 + 2.1) + 0.5 * sin(d.z * 3.0 + d.x * 1.5 + 0.4);
-    return clamp(0.5 + v * 0.4, 0.0, 1.0);
+    return clamp(0.5 + v * 0.49, 0.0, 1.0);
   }
   float fieldDetail(vec3 d) {
     return 0.5 + 0.5 * sin(d.x * 6.5 + 0.3) * sin(d.y * 6.1 + 1.9) * sin(d.z * 6.9 + 0.8);
@@ -42,7 +41,7 @@ const GROUND_GLSL = /* glsl */`
     float off = abs(acos(clamp(dot(d, vec3(${POLE.x.toFixed(5)}, ${POLE.y.toFixed(5)}, ${POLE.z.toFixed(5)})), -1.0, 1.0)) - ${PATH_ANGLE.toFixed(5)});
     float edge = 0.026 + (vnoise(d * 14.0) - 0.5) * 0.008;
     float path = 1.0 - smoothstep(edge, edge + 0.032, off + (n - 0.5) * 0.004);
-    vec3 dirt = vec3(0.855, 0.735, 0.560) * (1.0 + (n - 0.5) * 0.04);
+    vec3 dirt = vec3(0.76, 0.61, 0.43) * (1.0 + (n - 0.5) * 0.04);
     col = mix(col, dirt, path);
 
     for (int i = 0; i < 6; i++) {
@@ -50,9 +49,9 @@ const GROUND_GLSL = /* glsl */`
       // Darken toward the prop instead of lightening: a bright disc under every object is what
       // makes them read as stickers. Smooth dirt patch inside, soft AO skirt slightly wider.
       float dirtK = 1.0 - smoothstep(aprons[i].w * 0.35, aprons[i].w, dist);
-      float rough = 0.94 + 0.08 * (vnoise(d * 10.0) - 0.5);
-      col = mix(col, vec3(0.62, 0.53, 0.39) * rough, dirtK * 0.48);
-      col *= 1.0 - 0.16 * (1.0 - smoothstep(0.0, aprons[i].w * 1.15, dist));
+      float rough = 0.94 + 0.08 * (n - 0.5);
+      col = mix(col, vec3(0.52, 0.41, 0.28) * rough, dirtK * 0.46);
+      col *= 1.0 - 0.20 * (1.0 - smoothstep(0.0, aprons[i].w * 1.15, dist));
     }
     return col;
   }
@@ -90,8 +89,8 @@ export function buildPlanet(aprons) {
         float haze = smoothstep(0.35, 0.98, 1.0 - max(dot(normalize(vPlanetDir), vec3(0.0, 1.0, 0.0)) * 0.5 + 0.5, 0.0));
         gl_FragColor.rgb = mix(gl_FragColor.rgb, uHaze, haze * 0.05);
         float facing = dot(normalize(vPlanetDir), normalize(cameraPosition));
-        float shelf = smoothstep(uLimb + 0.16, uLimb + 0.02, facing);
-        gl_FragColor.rgb = mix(gl_FragColor.rgb, uHaze, shelf * uBenchHaze * 0.7);`);
+        float shelf = 1.0 - smoothstep(uLimb + 0.02, uLimb + 0.16, facing);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, uHaze, shelf * uBenchHaze * 0.40);`);
   });
 
   const mesh = new THREE.Mesh(geometry, material);
@@ -259,7 +258,7 @@ function grassMaterial() {
         diffuseColor.rgb = mix(rootC * (0.975 + 0.05 * tuftTone), tipC * (0.975 + 0.05 * tuftTone), vH * (0.5 + 0.4 * vWave) * distFade);`)
       .replace("#include <opaque_fragment>", `#include <opaque_fragment>
         float facing = dot(normalize(vPlanetDir), normalize(cameraPosition));
-        float shelf = smoothstep(uLimb + 0.16, uLimb + 0.02, facing);
+        float shelf = 1.0 - smoothstep(uLimb + 0.02, uLimb + 0.16, facing);
         gl_FragColor.rgb = mix(gl_FragColor.rgb, uHaze, shelf * uBenchHaze * 0.62);`)
       // Blades are two-sided, and the renderer flips the normal on a back face: half the lawn was
       // being lit as if it faced the ground. Both sides take the ground's normal.

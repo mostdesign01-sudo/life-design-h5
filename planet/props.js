@@ -25,7 +25,7 @@ export function shadow(obj) {
 const BLOB = blobTexture();
 const SOFT = softTexture();
 
-export function addBlob(group, radius, opacity = 0.45, color = 0x1d2440) {
+export function addBlob(group, radius, opacity = 0.45, color = 0x353126) {
   // Hug the sphere: on a planet of radius R a flat tangent disk floats r²/2R above the ground at
   // its edge, so droop the disk to follow the curvature before rotating it into place.
   const geo = new THREE.CircleGeometry(radius, 40);
@@ -61,8 +61,8 @@ export function addHalo(parent, position, size, color = 0xffc66b) {
   return halo;
 }
 
-const FOLIAGE_DARK = new THREE.Color("#2e5a45");
-const FOLIAGE_LIGHT = new THREE.Color("#b5d65a");
+const FOLIAGE_DARK = new THREE.Color("#395746");
+const FOLIAGE_LIGHT = new THREE.Color("#93a371");
 const foliageMat = seeThrough(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, envMapIntensity: 0.3 }));
 
 function foliageShadow(group) {
@@ -205,7 +205,7 @@ export function buildBush(rand, scale = 1) {
 
 function waterMaterial() {
   const material = new THREE.MeshStandardMaterial({
-    color: 0x5cc3dc, roughness: 0.08, metalness: 0.15, emissive: 0x1a6f8a, emissiveIntensity: 0.25
+    color: 0x60aaa8, roughness: 0.22, metalness: 0, emissive: 0x0c3833, emissiveIntensity: 0.20
   });
   material.defines.NO_OUTLINE = "";
   const uBurst = { value: 0 };
@@ -220,19 +220,15 @@ function waterMaterial() {
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", `#include <common>
         varying vec2 vPond;
-        varying vec3 vWorldPos;
         varying vec3 vViewN;`)
       .replace("#include <begin_vertex>", `#include <begin_vertex>
         vPond = position.xy;
-        vec4 wp = modelMatrix * vec4(transformed, 1.0);
-        vWorldPos = wp.xyz;
         vViewN = normalize(normalMatrix * normal);`);
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>
         uniform float uTime, uHealth, uBurst;
         uniform vec3 uHaze, uSunTint;
         varying vec2 vPond;
-        varying vec3 vWorldPos;
         varying vec3 vViewN;
         float hash21(vec2 p) {
           return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -251,20 +247,20 @@ function waterMaterial() {
         float rad = length(vPond) / 0.85;
         float ang = atan(vPond.y, vPond.x);
         float health = clamp(uHealth, 0.0, 1.0);
-        vec3 clearCol = mix(vec3(0.12, 0.42, 0.58), vec3(0.45, 0.82, 0.88), smoothstep(0.05, 0.92, rad));
-        vec3 murkCol = mix(vec3(0.28, 0.32, 0.18), vec3(0.42, 0.48, 0.28), smoothstep(0.05, 0.92, rad));
+        vec3 clearCol = mix(vec3(0.08, 0.32, 0.33), vec3(0.34, 0.63, 0.56), smoothstep(0.05, 0.92, rad));
+        vec3 murkCol = mix(vec3(0.22, 0.25, 0.13), vec3(0.39, 0.41, 0.24), smoothstep(0.05, 0.92, rad));
         vec3 waterCol = mix(murkCol, clearCol, health);
-        waterCol = mix(waterCol, vec3(0.32, 0.4, 0.22), smoothstep(0.55, 0.2, health) * step(0.55, hash21(floor(vPond * 14.0))) * 0.18);
-        float foam = smoothstep(0.72, 0.98, rad) * (0.35 + 0.65 * health);
+        waterCol = mix(waterCol, vec3(0.32, 0.4, 0.22), (1.0 - smoothstep(0.2, 0.55, health)) * step(0.55, hash21(floor(vPond * 14.0))) * 0.18);
+        float foam = smoothstep(0.83, 0.98, rad) * (0.24 + 0.54 * health);
         foam *= 0.7 + 0.3 * sin(ang * 10.0 + uTime * 1.5);
-        waterCol = mix(waterCol, vec3(0.92, 0.96, 0.98), foam * 0.85);
+        waterCol = mix(waterCol, vec3(0.78, 0.88, 0.81), foam * 0.70);
         waterCol += vec3(0.55, 0.85, 0.95) * uBurst * (1.0 - smoothstep(0.0, 1.0, rad)) * 0.35;
         diffuseColor.rgb = waterCol;`)
       .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
-        vec3 V = normalize(cameraPosition - vWorldPos);
+        vec3 V = normalize(vViewPosition);
         float healthE = clamp(uHealth, 0.0, 1.0);
         float fres = pow(1.0 - clamp(dot(normalize(vViewN), V), 0.0, 1.0), 3.0);
-        totalEmissiveRadiance += uHaze * fres * (0.15 + 0.35 * healthE);
+        totalEmissiveRadiance += uHaze * fres * (0.09 + 0.21 * healthE);
         float ripE = pondRipple(vPond);
         float spark = pow(max(dot(normalize(vViewN + vec3(ripE * 0.2, 0.15, 0.0)), V), 0.0), 48.0);
         totalEmissiveRadiance += uSunTint * spark * healthE * (0.6 + uBurst * 1.4);`);
@@ -277,8 +273,8 @@ const ROCK_GEO = (() => {
   const pos = geo.attributes.position;
   const colors = new Float32Array(pos.count * 3);
   const v = new THREE.Vector3();
-  const stone = new THREE.Color("#a49c96");
-  const moss = new THREE.Color("#7fa04a");
+  const stone = new THREE.Color("#b0a496");
+  const moss = new THREE.Color("#74805a");
   const c = new THREE.Color();
   for (let i = 0; i < pos.count; i += 1) {
     v.fromBufferAttribute(pos, i);
@@ -376,12 +372,12 @@ function smokeMaterial() {
 
 export function buildWorkshop() {
   const group = new THREE.Group();
-  const plank = textured(woodTexture("#c99059", 3));
+  const plank = textured(woodTexture("#ac805c", 3));
   const walls = new THREE.Mesh(new RoundedBoxGeometry(1.0, 0.7, 0.8, 2, 0.035), plank);
   walls.position.y = 0.35;
   group.add(walls);
 
-  const shingles = shingleTexture("#c4553d");
+  const shingles = shingleTexture("#a1513e");
   shingles.center.set(0.5, 0.5);
   shingles.rotation = Math.PI / 2;
   shingles.repeat.set(1.4, 1);
@@ -398,7 +394,7 @@ export function buildWorkshop() {
   group.add(ridge);
 
   const gable = new THREE.Shape([new THREE.Vector2(-0.5, 0), new THREE.Vector2(0.5, 0), new THREE.Vector2(0, 0.36)]);
-  const gableMat = textured(woodTexture("#b98152", 5), { side: THREE.DoubleSide });
+  const gableMat = textured(woodTexture("#a47551", 5), { side: THREE.DoubleSide });
   [-0.4, 0.4].forEach(z => {
     const tri = new THREE.Mesh(new THREE.ShapeGeometry(gable), gableMat);
     tri.position.set(0, 0.7, z);
@@ -516,7 +512,7 @@ export function buildWorkshop() {
 
 export function buildLanterns() {
   const group = new THREE.Group();
-  const wood = textured(woodTexture("#7a5236", 9));
+  const wood = textured(woodTexture("#765441", 9));
   const iron = mat(0x2f3a4f, { roughness: 0.55, metalness: 0.25 });
   const stone = textured(stoneTexture());
   const posts = [];
@@ -599,7 +595,7 @@ export function buildLanterns() {
 
 export function buildBench() {
   const group = new THREE.Group();
-  const wood = textured(woodTexture("#a8703f", 13));
+  const wood = textured(woodTexture("#946749", 13));
   const iron = mat(0x2f3440, { roughness: 0.55, metalness: 0.3 });
   const add = (geo, m, x, y, z, rx = 0) => {
     const mesh = new THREE.Mesh(geo, m);
@@ -614,7 +610,7 @@ export function buildBench() {
     add(new RoundedBoxGeometry(0.045, 0.36, 0.045, 2, 0.015), iron, x, 0.47, -0.16, -0.18);
   });
   // Darker and a little wider than the other stops, so the legs read as sitting in the ground.
-  addBlob(group, 0.86, 0.82, 0x1c140e);
+  addBlob(group, 0.72, 0.58, 0x30251b);
   shadow(group);
   mergeStatic(group);
   return { group };

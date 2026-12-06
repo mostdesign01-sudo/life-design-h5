@@ -75,8 +75,9 @@ export function createWorld(canvas) {
   sun.shadow.normalBias = 0.025;
   sun.shadow.radius = mobile ? 1.4 : 2.2;
   scene.add(sun, sun.target);
-  const fill = new THREE.DirectionalLight(0xc4d2ff, 0.28);
-  fill.position.copy(SUN).multiplyScalar(-1).add(Y.clone().multiplyScalar(1.2)).multiplyScalar(18);
+  // A fixed warm bounce reveals the viewer-facing terrain without flattening the solar rim.
+  const fill = new THREE.DirectionalLight(0xf7dfbf, 0.72);
+  fill.position.copy(SUN).negate().applyAxisAngle(Y, 0.68).addScaledVector(Y, 0.24).normalize().multiplyScalar(24);
   scene.add(fill);
 
   const spring = buildSpring(rand);
@@ -241,7 +242,10 @@ export function createWorld(canvas) {
   const windowHot = new THREE.Color(0xff2a00);
   const smokeDark = new THREE.Color(0x3b3742);
   const smokeLight = new THREE.Color(0xfff6f0);
-  const fogTint = new THREE.Color(0xf3e3d6);
+  const fogTint = new THREE.Color(0xe8ddd0);
+  const studioSky = new THREE.Color(0xe4e5e8);
+  const studioGround = new THREE.Color(0xaead91);
+  const studioSun = new THREE.Color(0xffefd7);
   const benchWarm = new THREE.Color(0xffd2a8);
   const cloudVivid = new THREE.Color(0xffffff);
   const cloudDull = new THREE.Color(0xb8bcc9);
@@ -413,7 +417,7 @@ export function createWorld(canvas) {
     lanterns.posts.forEach((p, i) => {
       p.rotation.z = (i === 0 ? -1 : 1) * (love * 0.3 - 0.12);
       lanterns.glassMats[i].emissiveIntensity = 0.15 + love * 2.2 + Math.sin(time * 2 + i) * 0.08;
-      lanterns.halos[i].material.opacity = 0.1 + love * 0.6;
+      lanterns.halos[i].material.opacity = 0.06 + love * 0.35;
       lanterns.halos[i].scale.setScalar(0.3 + love * 0.4);
     });
     lanterns.posts[0].updateMatrix();
@@ -438,20 +442,23 @@ export function createWorld(canvas) {
     const mood = setMood(play, time);
     // Rebake the env map only when the mood actually moved: a few times per session, not per frame.
     if (envPlay < 0 || (Math.abs(play - envPlay) > 0.04 && time - envAt > 400)) bakeEnv(play, time);
-    shared.uHaze.value.copy(mood.skyLight).lerp(fogTint, 0.35);
+    shared.uHaze.value.copy(fogTint).lerp(mood.skyLight, 0.24);
     shared.uSunTint.value.copy(mood.light);
     const gaze = benchGaze;
     shared.uBenchHaze.value = gaze;
     shared.uLimb.value = R / Math.max(camera.position.length(), R + 0.25);
-    hemi.color.copy(mood.skyLight);
-    hemi.groundColor.copy(mood.groundLight);
-    hemi.intensity = mood.ambient * (1 + 0.18 * gaze);
-    sun.color.copy(mood.light).lerp(benchWarm, 0.2 * gaze);
-    sun.intensity = mood.lightPower * (1 - 0.16 * gaze);
-    fill.intensity = 0.28 + 0.2 * gaze;
+    hemi.color.copy(studioSky).lerp(mood.skyLight, 0.24);
+    hemi.groundColor.copy(studioGround).lerp(mood.groundLight, 0.18);
+    hemi.intensity = THREE.MathUtils.lerp(1.08, mood.ambient, 0.28) + 0.06 * gaze;
+    sun.color.copy(studioSun).lerp(mood.light, 0.32 + 0.25 * gaze).lerp(benchWarm, 0.12 * gaze);
+    sun.intensity = THREE.MathUtils.lerp(1.62, mood.lightPower, 0.38) * (1 - 0.09 * gaze);
+    fill.intensity = 0.72 + 0.08 * gaze;
     scene.fog.color.copy(shared.uHaze.value);
-    clouds.materials.forEach(m => m.color.copy(cloudDull).lerp(cloudVivid, mood.vivid));
-    atmosphere.material.uniforms.uStrength.value = 0.16 + mood.vivid * 0.12;
+    clouds.materials.forEach(m => {
+      m.color.copy(cloudDull).lerp(cloudVivid, mood.vivid * 0.7);
+      m.opacity = 0.72;
+    });
+    atmosphere.material.uniforms.uStrength.value = 0.11 + mood.vivid * 0.09;
 
     const knotScale = current.problem < 0.5 ? 0.45 : 0.4 + current.gravity * 1.2;
     vine.knot.scale.setScalar(knotScale);
