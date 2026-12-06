@@ -106,17 +106,7 @@ const FinishShader = {
         vec2 scale = uTexel * uBlur * fall * fall;
         c = c * 0.12 + ring(1.3, 5.0, 0.0, 0.07, scale) + ring(2.9, 5.0, 0.63, 0.06, scale) + ring(4.6, 6.0, 0.26, 0.23 / 6.0, scale);
       #endif
-      // Gentle unsharp mask: a low-poly scene has few edges, and tilt-shift rounds
-      // every one of them off. Recovering a little local contrast keeps the frame from reading soft.
-      vec3 around = texture2D(tDiffuse, vUv + vec2(uTexel.x, 0.0)).rgb
-        + texture2D(tDiffuse, vUv - vec2(uTexel.x, 0.0)).rgb
-        + texture2D(tDiffuse, vUv + vec2(0.0, uTexel.y)).rgb
-        + texture2D(tDiffuse, vUv - vec2(0.0, uTexel.y)).rgb;
-      // Weighted by how much local contrast there already is: flat lawn and sky stay untouched,
-      // so the sharpen cannot mint isolated bright dots out of the grass texture.
-      float localRange = max(max(abs(c.r - around.r * 0.25), abs(c.g - around.g * 0.25)), abs(c.b - around.b * 0.25));
-      float sharpen = 0.045 * smoothstep(0.07, 0.22, localRange) * (1.0 - smoothstep(0.35, 0.9, localRange));
-      c += (c * 4.0 - around) * sharpen;
+      // Don't sharpen individual silhouette pixels: multisampling already reconstructs the edge.
       if (uOutline > 0.0) c = mix(c, c * uInk, inkLine() * uOutline);
       // Contrast around scene mid-grey: deepens the shadow side and clears the milky veil that
       // ambient light and haze add up to.

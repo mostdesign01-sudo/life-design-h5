@@ -229,7 +229,14 @@ function grassMaterial() {
         wave = wave * wave * (3.0 - 2.0 * wave);
         vWave = wave;
         transformed.z += (0.01 + 0.055 * wave) * vH * vH;
-        transformed.y -= 0.018 * wave * vH * vH;`)
+        transformed.y -= 0.018 * wave * vH * vH;
+        // At the horizon the blades become smaller than a pixel against the sky.
+        // Shorten them smoothly at grazing angles, without thinning the visible meadow.
+        vec3 toEye = normalize(cameraPosition - ip);
+        float facingLawn = dot(vPlanetDir, toEye);
+        float silhouette = smoothstep(0.02, 0.28, facingLawn);
+        transformed.y *= mix(0.06, 1.0, silhouette);
+        transformed.z = mix(position.z, transformed.z, silhouette);`)
       // A blade is shadowed where it stands, not where its tip happens to reach: sampled per
       // vertex, a tree's shadow on the lawn broke up into a litter of lit tips and dark roots.
       .replace("#include <shadowmap_vertex>", `

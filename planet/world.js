@@ -198,7 +198,7 @@ export function createWorld(canvas) {
   scene.add(rocks.mesh);
 
   const fireflies = buildMotes(rand, { count: 70, color: 0xfff09a, size: 26, minLift: 0.25, maxLift: 1.4, speed: 0.5, opacity: 0.9 });
-  const fluff = buildMotes(rand, { count: 40, color: 0xffffff, size: 18, minLift: 0.6, maxLift: 3.2, speed: 0.25, opacity: 0.45 });
+  const fluff = buildMotes(rand, { count: 40, color: 0xd4be92, size: 18, minLift: 0.6, maxLift: 3.2, speed: 0.25, opacity: 0.23 });
   scene.add(fireflies, fluff);
 
   const dust = Array.from({ length: 14 }, () => {
