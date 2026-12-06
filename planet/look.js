@@ -1,6 +1,5 @@
 import * as THREE from "three";
 import { FullScreenQuad } from "../vendor/three-addons/postprocessing/Pass.js";
-import { UnrealBloomPass } from "../vendor/three-addons/postprocessing/UnrealBloomPass.js";
 
 // The whole finish in one full-screen pass: a tilt-shift blur that grows away from the focus line,
 // the painterly grade (a little extra saturation, warm highlights, cool lilac shadows, a soft
@@ -107,7 +106,7 @@ const FinishShader = {
         vec2 scale = uTexel * uBlur * fall * fall;
         c = c * 0.12 + ring(1.3, 5.0, 0.0, 0.07, scale) + ring(2.9, 5.0, 0.63, 0.06, scale) + ring(4.6, 6.0, 0.26, 0.23 / 6.0, scale);
       #endif
-      // Gentle unsharp mask: a low-poly scene has few edges, and the bloom plus tilt-shift rounds
+      // Gentle unsharp mask: a low-poly scene has few edges, and tilt-shift rounds
       // every one of them off. Recovering a little local contrast keeps the frame from reading soft.
       vec3 around = texture2D(tDiffuse, vUv + vec2(uTexel.x, 0.0)).rgb
         + texture2D(tDiffuse, vUv - vec2(uTexel.x, 0.0)).rgb
@@ -120,7 +119,7 @@ const FinishShader = {
       c += (c * 4.0 - around) * sharpen;
       if (uOutline > 0.0) c = mix(c, c * uInk, inkLine() * uOutline);
       // Contrast around scene mid-grey: deepens the shadow side and clears the milky veil that
-      // ambient light, bloom and haze add up to.
+      // ambient light and haze add up to.
       // Below the pivot the curve is eased back toward the original, so the shadow side of the
       // traveler and the props deepens without sinking to black.
       vec3 curved = pow(max(c, 0.0) / 0.2, vec3(uContrast)) * 0.2;
@@ -140,12 +139,11 @@ const FinishShader = {
   `
 };
 
-// The scene is drawn once into a multisampled HDR target (so edges are antialiased even though the
-// picture goes through post-processing), bloom is added on top of it, and one finishing pass puts
-// the result on screen.
+// Keep a multisampled 8-bit scene target. In the phone-size WebGL regression fixture,
+// the former half-float target emitted white edge speckles even with bloom and sharpening off.
+// Landmark lights retain their local emissive materials and halos.
 export function createPost(renderer, scene, hole) {
   const gl = renderer.getContext();
-  const hdr = renderer.capabilities.isWebGL2 && (renderer.extensions.has("EXT_color_buffer_float") || renderer.extensions.has("EXT_color_buffer_half_float"));
   const maxSamples = renderer.capabilities.isWebGL2 ? Math.min(4, gl.getParameter(gl.MAX_SAMPLES)) : 0;
   let samples = maxSamples;
   let width = 1;
@@ -153,18 +151,10 @@ export function createPost(renderer, scene, hole) {
 
   function makeTarget() {
     const depthTexture = renderer.capabilities.isWebGL2 ? new THREE.DepthTexture(width, height) : null;
-    return new THREE.WebGLRenderTarget(width, height, { type: hdr ? THREE.HalfFloatType : THREE.UnsignedByteType, samples, depthTexture });
+    return new THREE.WebGLRenderTarget(width, height, { type: THREE.UnsignedByteType, samples, depthTexture });
   }
   let target = makeTarget();
 
-  const bloom = new UnrealBloomPass(new THREE.Vector2(width, height), 0.28, 0.5, 1.06);
-  // Bloom is added to the colour only: the alpha channel carries the outline mask.
-  bloom.blendMaterial.blending = THREE.CustomBlending;
-  bloom.blendMaterial.blendSrc = THREE.SrcAlphaFactor;
-  bloom.blendMaterial.blendDst = THREE.OneFactor;
-  bloom.blendMaterial.blendSrcAlpha = THREE.ZeroFactor;
-  bloom.blendMaterial.blendDstAlpha = THREE.OneFactor;
-  let bloomOn = hdr;
   const finish = new THREE.RawShaderMaterial({
     uniforms: FinishShader.uniforms,
     vertexShader: FinishShader.vertexShader,
@@ -186,7 +176,6 @@ export function createPost(renderer, scene, hole) {
       width = Math.max(1, Math.round(w * pixelRatio));
       height = Math.max(1, Math.round(h * pixelRatio));
       target.setSize(width, height);
-      bloom.setSize(width, height);
       u.uTexel.value.set(1 / width, 1 / height);
     },
     // Fewer samples on the lowest tier; the target is rebuilt because the count is fixed at creation.
@@ -206,9 +195,6 @@ export function createPost(renderer, scene, hole) {
     setOutline(amount) {
       outline = amount;
     },
-    setBloom(enabled) {
-      bloomOn = enabled && hdr;
-    },
     // `y` is the screen height (0 bottom, 1 top) that stays sharp.
     setFocus(y, immediate = false) {
       focusY = immediate ? y : focusY + (y - focusY) * 0.15;
@@ -217,7 +203,6 @@ export function createPost(renderer, scene, hole) {
     render(cam, time) {
       renderer.setRenderTarget(target);
       renderer.render(scene, cam);
-      if (bloomOn) bloom.render(renderer, null, target, 0, false);
       renderer.setRenderTarget(null);
       u.tDiffuse.value = target.texture;
       u.tDepth.value = target.depthTexture;

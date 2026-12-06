@@ -512,7 +512,6 @@ export function createWorld(canvas) {
     qualityLevel = level;
     tiltShift = level >= 2;
     post.setTiltShift(tiltShift);
-    post.setBloom(level >= 1);
     // Two samples even on the slowest tier: without any multisampling every silhouette turns into
     // a staircase, which reads as a low-resolution picture rather than a cheap effect.
     post.setSamples(level >= 1 ? 4 : 2);
