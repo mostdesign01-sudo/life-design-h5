@@ -120,3 +120,20 @@
   .sheet[data-station="vine"] #problemInput { min-height: 64px; }
   .sheet[data-station="vine"] .sheet-story { margin-bottom: 8px; line-height: 1.4; }
 }
+
+/* The first view is a page illustration, not a floating game menu. */
+.intro-constellation {
+  position: absolute; pointer-events: none; color: #705942; opacity: .66;
+  width: min(100vw, 520px); height: auto; top: max(7px, 4vh); left: 50%;
+  transform: translateX(-50%); z-index: -1;
+}
+.intro { isolation: isolate; }
+.intro-panel {
+  border: 1px solid #e5d6c1; border-radius: 18px;
+  box-shadow: 0 10px 32px #52412a24;
+}
+.intro-panel::before, .intro-panel::after { opacity: .31; }
+.intro-edition { padding-bottom: 8px; border-bottom: 1px solid #e7dbc7; }
+@media (max-height: 640px) {
+  .intro-constellation { width: min(86vw, 360px); top: 0; }
+}

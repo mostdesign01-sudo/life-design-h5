@@ -795,11 +795,11 @@ function buildProceduralTraveler() {
   const group = new THREE.Group();
   const body = new THREE.Group();
   group.add(body);
-  const jacket = mat(0xb4654a, { roughness: 0.8 });
+  const jacket = mat(0xaa644d, { roughness: 0.96, envMapIntensity: 0.12 });
   const pants = mat(0x3a3d46);
   const skin = mat(0xf2cfb2, { roughness: 0.7 });
   const hairMat = mat(0x3b2a20);
-  const beanieMat = mat(0x3d7f7b, { roughness: 0.95 });
+  const beanieMat = mat(0x4f7773, { roughness: 1, envMapIntensity: 0.10 });
 
   const legs = [-1, 1].map(side => {
     const pivot = new THREE.Group();
@@ -917,7 +917,7 @@ function buildProceduralTraveler() {
   });
 
   // A cream scarf: a ring at the neck and a loose end that swings with the walk.
-  const scarfMat = mat(0xf3ead8, { roughness: 1 });
+  const scarfMat = mat(0xe8d5b6, { roughness: 1, envMapIntensity: 0.12 });
   const wrap = new THREE.Mesh(new THREE.TorusGeometry(0.132, 0.046, 10, 24), scarfMat);
   wrap.rotation.x = Math.PI / 2;
   wrap.position.y = 0.8;

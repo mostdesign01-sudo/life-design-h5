@@ -200,13 +200,18 @@ function applyView(cameraToSet, aspect) {
 
 orbitDirection(cam.dir);
 // Intro framing: the planet sits in the upper part of the screen, clear of the title block below.
-const PORTRAIT = window.innerWidth < window.innerHeight;
-const INTRO_LOOK_Y = PORTRAIT ? -4.4 : -3.1;
+const isPortrait = () => window.innerWidth < window.innerHeight;
+function introLookY() {
+  if (!isPortrait()) return -2.6;
+  // On a short screen, leave extra room above the sheet without shrinking the controls.
+  return window.innerHeight < 640 ? -5.8 : -5.3;
+}
 function introView() {
-  return PORTRAIT ? viewHeightFor(16.2, 12.5) : 19.1;
+  if (!isPortrait()) return 20.5;
+  return viewHeightFor(18.8, window.innerHeight < 640 ? 16.2 : 15.4);
 }
 // Start exactly on the intro framing so the very first frame is already a finished picture.
-cam.look.set(0, INTRO_LOOK_Y, 0);
+cam.look.set(0, introLookY(), 0);
 cam.view = introView();
 
 const input = { x: 0, y: 0, keys: new Set() };
@@ -1162,7 +1167,7 @@ function updateCamera(dt, time) {
     // The finale turns the finished planet slowly once before the postcard comes up.
     else if (time < (cam.spinUntil ?? 0)) orbit.yaw += dt * 0.28;
     orbitDirection(desired.dir);
-    desired.look.set(0, cam.mode === "intro" ? INTRO_LOOK_Y : 0, 0);
+    desired.look.set(0, cam.mode === "intro" ? introLookY() : 0, 0);
     desired.up.set(0, 1, 0);
     desired.view = cam.mode === "intro" ? introView() : viewHeightFor(12.5 * orbit.scale, 12.8 * orbit.scale);
   } else if (cam.mode === "focus" && objects[cam.focusId]) {
@@ -1207,7 +1212,7 @@ function updateCamera(dt, time) {
   const diveT = time - (cam.dive ?? -10);
   if (diveT < 0.3) {
     orbitDirection(desired.dir);
-    desired.look.set(0, INTRO_LOOK_Y, 0);
+    desired.look.set(0, introLookY(), 0);
     desired.up.set(0, 1, 0);
     desired.view = introView() * 1.06;
   }
@@ -1685,6 +1690,7 @@ renderIntro();
 
 const clock = new THREE.Clock();
 let started = false;
+let coverPage = 1;
 
 // Measure the frame rate for a few seconds and step effects down on slower phones.
 // `?quality=0|1|2` in the URL pins a level instead.
@@ -1771,6 +1777,8 @@ function frame() {
   measure(rawDt, time);
   clockNow = time;
   updateBenchGaze();
+  coverPage = THREE.MathUtils.damp(coverPage, cam.mode === "intro" ? 1 : 0, 3.4, dt);
+  world.setCoverPage(coverPage);
   world.update(dt, time);
   sound.tick(Number(life.answers.dashboard.play ?? 5) / 10);
   updatePlayer(dt, time);

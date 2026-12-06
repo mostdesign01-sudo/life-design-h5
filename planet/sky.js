@@ -111,7 +111,8 @@ export function buildSky(renderer) {
     uCloudShade: { value: MOODS.day.cloudShade.clone() },
     uCover: { value: 0.53 },
     uCloudShift: { value: 0 },
-    uVivid: { value: 1 }
+    uVivid: { value: 1 },
+    uCoverPage: { value: 0 }
   };
   const material = new THREE.ShaderMaterial({
     uniforms,
@@ -127,7 +128,7 @@ export function buildSky(renderer) {
     `,
     fragmentShader: /* glsl */`
       uniform vec3 uTop, uMid, uHorizon, uBottom, uSunDir, uSunColor, uGlowColor, uCloudLit, uCloudShade;
-      uniform float uSunPower, uSunAmount, uSunSize, uSunSoft, uGlow, uCover, uCloudShift, uVivid;
+      uniform float uSunPower, uSunAmount, uSunSize, uSunSoft, uGlow, uCover, uCloudShift, uVivid, uCoverPage;
       uniform sampler2D uCloudMap;
       varying vec3 vDir;
       void main() {
@@ -160,6 +161,9 @@ export function buildSky(renderer) {
 
         float g = dot(col, vec3(0.299, 0.587, 0.114));
         col = mix(vec3(g) * vec3(0.9, 0.92, 0.98), col, 0.35 + 0.65 * uVivid);
+        // The cover reads as a sheet; traveling restores the full sky.
+        vec3 page = mix(vec3(0.68, 0.59, 0.48), vec3(0.92, 0.83, 0.71), smoothstep(-0.52, 0.50, d.y));
+        col = mix(col, page, uCoverPage * 0.89);
         gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>
       }

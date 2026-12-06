@@ -8,9 +8,9 @@ const GROUND_GLSL = /* glsl */`
   ${NOISE_GLSL}
   vec3 meadowOf(float p) {
     // Broad bands of sage and moss, not high-frequency detail, should read on a phone.
-    vec3 a = vec3(0.50, 0.60, 0.34);
-    vec3 b = vec3(0.37, 0.49, 0.27);
-    vec3 c = vec3(0.26, 0.38, 0.22);
+    vec3 a = vec3(0.51, 0.57, 0.36);
+    vec3 b = vec3(0.37, 0.45, 0.29);
+    vec3 c = vec3(0.25, 0.36, 0.26);
     return p < 0.5 ? mix(a, b, p * 2.0) : mix(b, c, (p - 0.5) * 2.0);
   }
   vec3 strawOf(float p) {
@@ -36,7 +36,9 @@ const GROUND_GLSL = /* glsl */`
     vec3 col = mix(strawOf(p), meadowOf(p), smoothstep(0.05, 0.6, health));
     col += (n - 0.5) * 0.014;
     // Keep only a broad, gentle colour drift so the meadow reads velvety instead of grainy.
-    col *= 1.0 + (vnoise(d * 4.0) - 0.5) * 0.045;
+    // Overlapping broad washes, rather than sharp surface flecks.
+    float wash = smoothstep(0.28, 0.73, vnoise(d * 3.4));
+    col *= mix(vec3(0.91, 0.97, 1.02), vec3(1.08, 1.01, 0.91), wash);
 
     float off = abs(acos(clamp(dot(d, vec3(${POLE.x.toFixed(5)}, ${POLE.y.toFixed(5)}, ${POLE.z.toFixed(5)})), -1.0, 1.0)) - ${PATH_ANGLE.toFixed(5)});
     float edge = 0.026 + (vnoise(d * 14.0) - 0.5) * 0.008;

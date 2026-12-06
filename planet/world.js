@@ -37,7 +37,8 @@ export function createWorld(canvas) {
   const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 600);
 
   const rand = rng(612);
-  const { sky, setMood } = buildSky(renderer);
+  const { sky, uniforms: skyUniforms, setMood } = buildSky(renderer);
+  let coverPage = 1;
   scene.add(sky);
 
   // Image-based lighting: bake the sky into a PMREM env map so every standard material
@@ -50,7 +51,10 @@ export function createWorld(canvas) {
   let envAt = -1e9;
   function bakeEnv(play, time) {
     if (scene.environment) scene.environment.dispose();
+    const page = skyUniforms.uCoverPage.value;
+    skyUniforms.uCoverPage.value = 0;
     scene.environment = pmrem.fromScene(envScene, 0.05, 1, 400).texture;
+    skyUniforms.uCoverPage.value = page;
     envPlay = play;
     envAt = time;
   }
@@ -137,7 +141,7 @@ export function createWorld(canvas) {
   const blockers = Object.values(layout).map(item => ({ dir: item.dir, radius: item.radius }));
 
   const trees = [];
-  const treeSpots = [[58, 20, 1.1], [62, 95, 0.95], [55, 150, 1.2], [64, 225, 1.0], [58, 285, 1.15], [70, 330, 0.9], [100, 60, 1.3], [105, 200, 1.25], [120, 300, 1.2], [140, 120, 1.3], [150, 250, 1.1]];
+  const treeSpots = [[58, 20, 0.86], [62, 95, 0.64], [55, 150, 0.91], [64, 225, 0.78], [58, 285, 0.74], [70, 330, 0.75], [105, 200, 0.72], [120, 300, 0.66]];
   treeSpots.forEach(([a, b, s]) => {
     const dir = dirAt(a, b);
     if (blockers.some(item => dir.angleTo(item.dir) < item.radius + 0.18)) return;
@@ -149,7 +153,7 @@ export function createWorld(canvas) {
     blockers.push({ dir, radius: (0.22 * s) / R });
   });
   const bushes = [];
-  for (let i = 0; i < 26; i += 1) {
+  for (let i = 0; i < 17; i += 1) {
     const dir = randomDir(rand);
     if (blockers.some(item => dir.angleTo(item.dir) < item.radius + 0.12)) continue;
     if (Math.abs(dir.angleTo(POLE) - PATH_ANGLE) < 0.07) continue;
@@ -169,7 +173,7 @@ export function createWorld(canvas) {
       normal = normalize(vNormal);`);
   });
   // Flowers grow in soft, cohesive drifts without depth outlines so they never speckle the lawn.
-  const flowerPalette = [0xfff6e0, 0xffe99a, 0xffc0d0, 0xd9c8ff, 0xffd082].map(c => new THREE.Color(c));
+  const flowerPalette = [0xe9d8bc, 0xd9ba78, 0xc9948a, 0xb0a4bc, 0xd7ad72].map(c => new THREE.Color(c));
   const drifts = Array.from({ length: 24 }, (_, i) => {
     let dir = randomDir(rand);
     if (dir.dot(POLE) < 0 && rand() < 0.75) dir.multiplyScalar(-1);
@@ -456,7 +460,7 @@ export function createWorld(canvas) {
     scene.fog.color.copy(shared.uHaze.value);
     clouds.materials.forEach(m => {
       m.color.copy(cloudDull).lerp(cloudVivid, mood.vivid * 0.7);
-      m.opacity = 0.72;
+      m.opacity = THREE.MathUtils.lerp(0.70, 0.035, coverPage);
     });
     atmosphere.material.uniforms.uStrength.value = 0.11 + mood.vivid * 0.09;
 
@@ -495,6 +499,7 @@ export function createWorld(canvas) {
 
     clouds.group.rotation.y = time * 0.004;
     farPlanets.forEach(p => {
+      p.group.visible = coverPage < 0.22;
       p.group.position.y = p.pos[1] + Math.sin(time * 0.4 + p.phase) * 0.6;
       p.group.rotation.y = time * 0.08 + p.phase;
     });
@@ -520,6 +525,7 @@ export function createWorld(canvas) {
 
   function render(cam, time) {
     sky.position.copy(cam.position);
+    skyUniforms.uCoverPage.value = coverPage;
     post.render(cam, time);
   }
 
@@ -550,6 +556,7 @@ export function createWorld(canvas) {
 
   return {
     renderer, scene, camera, sky, clouds: clouds.group, trees: trees.map(t => t.group), bushes, objects, farPlanets, blockers,
+    setCoverPage: value => { coverPage = value; },
     setTargets, snap, update, render, setSize, setQuality, snapshot, kickDust, celebrate, setDiaryReady, setNearCull,
     setFocus: post.setFocus, setSeeThrough, setBenchGaze, get benchGaze() { return benchGaze; }, get resolutionScale() { return 1; },
     get quality() { return qualityLevel; }
