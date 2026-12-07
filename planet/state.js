@@ -56,7 +56,10 @@ function writeJSON(key, value) {
 }
 
 export function loadLifeState() {
-  const parsed = readJSON(STORAGE_KEY);
+  return normalizeLifeState(readJSON(STORAGE_KEY));
+}
+
+function normalizeLifeState(parsed) {
   if (!parsed) return structuredClone(initialState);
   return {
     ...structuredClone(initialState),
@@ -165,6 +168,16 @@ function coreProblemSignature(state) {
 export function getSavedCoreProblemCoach(state) {
   const saved = state.aiCoach.coreProblem;
   return saved?.signature === coreProblemSignature(state) ? saved : undefined;
+}
+
+// An asynchronous result owns only one cache entry, not questionnaire progress.
+export function storeCoreProblemCoach(coach) {
+  const current = readJSON(STORAGE_KEY);
+  if (!current || coreProblemSignature(normalizeLifeState(current)) !== coach.signature) return false;
+  const existing = current.aiCoach?.coreProblem;
+  if (existing?.signature === coach.signature && existing.status === "done") return true;
+  writeJSON(STORAGE_KEY, { ...current, aiCoach: { ...current.aiCoach, coreProblem: coach } });
+  return true;
 }
 
 export async function requestCoreProblemCoach(state) {

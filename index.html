@@ -2795,7 +2795,7 @@
     // One finished coach card, with whatever the user wrote back under its question.
     function coachNote(stepId) {
       const coach = state.aiCoach?.[stepId];
-      if (!AI_COACH_STEPS.has(stepId) || coach?.status !== "done" || !coach.result || coach.result.safety === "support") return null;
+      if (!AI_COACH_STEPS.has(stepId) || coach?.status !== "done" || coach.signature !== coachSignature(stepId) || !coach.result || coach.result.safety === "support") return null;
       return {
         stepId,
         headline: coach.result.headline || "",
@@ -2821,7 +2821,10 @@
     }
 
     function coachSignature(stepId) {
-      return hashText(JSON.stringify(coachInputForStep(stepId)));
+      const answers = coachInputForStep(stepId);
+      // Keep the first card compatible with the 3D entry; later cards depend on prior context.
+      const input = stepId === "coreProblem" ? answers : { answers, context: coachContextForStep(stepId) };
+      return hashText(JSON.stringify(input));
     }
 
     function shouldUseAiCoach(step) {
@@ -2877,7 +2880,8 @@
 
     function updateStepFeedback(step) {
       const base = makeFeedback(step);
-      const coach = shouldUseAiCoach(step) ? state.aiCoach?.[step.id] : null;
+      const saved = shouldUseAiCoach(step) ? state.aiCoach?.[step.id] : null;
+      const coach = saved && saved.signature === coachSignature(step.id) ? saved : null;
       // Help lines stand alone, without the step's analysis: from the AI when it judged this a moment
       // for support, otherwise from the page's own check, so they show even when the AI can't be reached.
       if (coach?.status === "done" && coach.result?.safety === "support") {
@@ -3411,7 +3415,6 @@
     }
 
     function buildAiPayload() {
-      collectCurrentInput(currentStep());
       const fixedReportText = generateReport({ includeNote: false }).replace(/<[^>]+>/g, "");
       return {
         version: "life-design-h5-v1",
@@ -3438,7 +3441,13 @@
       };
     }
 
+    const activeCoachRequests = new Map();
+
     async function requestAiCoach(stepId, signature) {
+      const token = {};
+      activeCoachRequests.set(stepId, token);
+      const isCurrent = () => activeCoachRequests.get(stepId) === token &&
+        state.aiCoach[stepId]?.signature === signature && coachSignature(stepId) === signature;
       const url = endpointUrl("/api/coach-step");
       if (!url) {
         state.aiCoach[stepId] = {
@@ -3470,7 +3479,7 @@
         if (!data.coach || (data.coach.safety !== "support" && ![data.coach.question, data.coach.prototype].every(value => typeof value === "string" && value.trim()))) {
           throw new Error("没有收到完整的 AI 追问，可以继续。");
         }
-        if (state.aiCoach[stepId]?.signature !== signature) return;
+        if (!isCurrent()) return;
         state.aiCoach[stepId] = {
           signature,
           status: "done",
@@ -3480,7 +3489,7 @@
         };
         updateQuotaStatus(data.quota);
       } catch (error) {
-        if (state.aiCoach[stepId]?.signature !== signature) return;
+        if (!isCurrent()) return;
         state.aiCoach[stepId] = {
           signature,
           status: "error",
@@ -3495,6 +3504,11 @@
       }
     }
 
+    function reportSourceSignature(payload = buildAiPayload()) {
+      const { generatedAt, ...source } = payload;
+      return "v1:" + hashText(JSON.stringify(source));
+    }
+
     async function generateAiReportFromApi() {
       let endpoint = getAiEndpoint();
       if (!endpoint) endpoint = configureAiEndpoint();
@@ -3502,6 +3516,8 @@
 
       if (!window.confirm("将把问卷回答和追问回复发送给 AI 生成蓝图，仪表盘备注不会发送。继续吗？")) return;
 
+      const payload = buildAiPayload();
+      const sourceSignature = reportSourceSignature(payload);
       els.aiReportBox.hidden = false;
       els.aiStatus.textContent = "AI 正在阅读你的回答，生成深度蓝图……";
       els.aiReportContent.innerHTML = "<p>生成中，请稍等。第一次调用可能需要几十秒。</p>";
@@ -3514,7 +3530,7 @@
             "Content-Type": "application/json",
             "X-Life-Design-User": getAiUserId()
           },
-          body: JSON.stringify(buildAiPayload())
+          body: JSON.stringify(payload)
         });
         const data = await response.json().catch(() => ({}));
         if (!response.ok) {
@@ -3522,10 +3538,15 @@
         }
         const markdown = data.analysisMarkdown || data.reportMarkdown || data.analysis || data.report || "";
         if (!markdown.trim()) throw new Error("接口没有返回可展示的分析内容");
-        renderAiReport(markdown, data.model);
         updateQuotaStatus(data.quota);
+        if (reportSourceSignature() !== sourceSignature) {
+          restoreAiReport();
+          return;
+        }
+        renderAiReport(markdown, data.model);
         localStorage.setItem(AI_REPORT_STORAGE_KEY, JSON.stringify({
           markdown,
+          sourceSignature,
           model: data.model || "",
           generatedAt: new Date().toISOString()
         }));
@@ -3548,6 +3569,12 @@
         }
         const saved = JSON.parse(raw);
         if (!saved.markdown) return;
+        if (saved.sourceSignature !== reportSourceSignature()) {
+          els.aiReportBox.hidden = false;
+          els.aiStatus.textContent = "上一版蓝图已过期";
+          els.aiReportContent.innerHTML = "<p>回答或追问内容有更新。点击「AI 深度蓝图」可用当前内容重新生成。</p>";
+          return;
+        }
         renderAiReport(saved.markdown, saved.model, saved.generatedAt);
       } catch (error) {
         els.aiReportBox.hidden = true;
@@ -3559,7 +3586,7 @@
       const suffix = model ? ` · 模型：${model}` : "";
       const time = generatedAt ? ` · ${formatDateTime(generatedAt)}` : "";
       els.aiStatus.textContent = `由后端 AI 基于当前回答生成${suffix}${time}`;
-      els.aiReportContent.innerHTML = markdownToHtml(markdown);
+      els.aiReportContent.innerHTML = `<div data-report-current>${markdownToHtml(markdown)}</div>`;
     }
 
     function markdownToHtml(markdown) {
@@ -3610,7 +3637,10 @@
     }
 
     function getCombinedReportText() {
-      const aiText = els.aiReportBox.hidden ? "" : els.aiReportContent.innerText.trim();
+      let saved;
+      try { saved = JSON.parse(localStorage.getItem(AI_REPORT_STORAGE_KEY)); } catch (error) { /* no saved report */ }
+      const aiText = !els.aiReportBox.hidden && saved?.sourceSignature === reportSourceSignature()
+        ? els.aiReportContent.querySelector("[data-report-current]")?.innerText.trim() || "" : "";
       const fixedText = els.reportContent.innerText.trim();
       return [aiText ? `AI 深度蓝图\n\n${aiText}` : "", fixedText].filter(Boolean).join("\n\n---\n\n");
     }

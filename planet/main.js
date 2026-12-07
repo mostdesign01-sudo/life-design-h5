@@ -3,7 +3,7 @@ import { createWorld, buildTraveler, surfaceRadius, POLE, SUN, R } from "./world
 import { TRAVELER_DROP } from "./props.js";
 import {
   loadLifeState, saveLifeState, loadPlanetState, savePlanetState,
-  markCompleted, classifyProblem, requestCoreProblemCoach, getSavedCoreProblemCoach, dashboardItems, hasRiskSignal, SUPPORT_TEXT
+  markCompleted, classifyProblem, requestCoreProblemCoach, getSavedCoreProblemCoach, storeCoreProblemCoach, dashboardItems, hasRiskSignal, SUPPORT_TEXT
 } from "./state.js";
 import { createSound } from "./sound.js";
 
@@ -686,9 +686,17 @@ function showProblemResult(requestCoach) {
   const requestId = ++latestCoachRequest;
   requestCoreProblemCoach(life).then(coach => {
     if (requestId !== latestCoachRequest) return;
-    life.aiCoach.coreProblem = coach;
-    saveLifeState(life);
-    if (sheetState?.token === token) els.sheetBody.innerHTML = render(coach);
+    if (!storeCoreProblemCoach(coach)) {
+      if (sheetState?.token === token) {
+        life = loadLifeState();
+        els.sheetBody.innerHTML = render(getSavedCoreProblemCoach(life));
+      }
+      return;
+    }
+    if (sheetState?.token === token) {
+      life = loadLifeState();
+      els.sheetBody.innerHTML = render(coach);
+    }
   });
 }
 

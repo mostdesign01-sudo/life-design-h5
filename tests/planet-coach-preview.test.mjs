@@ -58,3 +58,35 @@ test("guided route, manual exploration, opt-in and static fallback are present",
   assert.match(main, /askCoach\(\) \{ showProblemResult\(true\); \}/);
   assert.doesNotMatch(main, /成老藤|function radarHTML/);
 });
+
+test("a late planet reply never overwrites shared questionnaire progress", async () => {
+  const { storeCoreProblemCoach } = await import("../planet/state.js");
+  const prior = globalThis.localStorage;
+  const priorFetch = globalThis.fetch;
+  const data = new Map();
+  globalThis.localStorage = { getItem: key => data.get(key) ?? null, setItem: (key, value) => data.set(key, value) };
+  globalThis.fetch = async () => new Response(JSON.stringify({ coach: {question:"哪天有空？",prototype:"试一次访谈。"} }));
+  const key = "lifeDesignH5StateV1";
+  try {
+    data.set("lifeDesignAiEndpointV1", "https://example.com/api/analyze-life-design");
+    const initial = fresh();
+    const response = requestCoreProblemCoach(initial);
+    const latest = { ...initial, currentStepId:"lifeview", answers: {
+      ...initial.answers, followups: { coreProblem: {answer:"周六才有空"}, lifeview: {answer:"补充回答"} }
+    }};
+    data.set(key, JSON.stringify(latest));
+    const result = await response;
+    assert.equal(storeCoreProblemCoach(result), true);
+    const saved = JSON.parse(data.get(key));
+    assert.deepEqual(saved.answers, latest.answers);
+    assert.equal(saved.currentStepId, "lifeview");
+    assert.equal(saved.aiCoach.coreProblem.status, "done");
+    latest.answers.coreProblem = "新的困扰";
+    data.set(key, JSON.stringify(latest));
+    assert.equal(storeCoreProblemCoach(result), false);
+    assert.deepEqual(JSON.parse(data.get(key)), latest);
+  } finally {
+    globalThis.localStorage = prior;
+    globalThis.fetch = priorFetch;
+  }
+});
