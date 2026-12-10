@@ -7,7 +7,13 @@
 - Node.js 18 或更高版本
 - 一个 OpenAI 兼容的模型 API Key
 
-## 本地启动
+## 本地联调
+
+在仓库根目录运行 `node --env-file-if-exists=server/.env server/index.js --preview`（Node.js 22.9+），打开 `http://127.0.0.1:8787/planet.html`。此模式只允许本机同源访问，关闭统计入口。使用 OpenAI 官方地址时，优先读取 `AI_API_KEY`，留空后读取 `OPENAI_API_KEY`。自定义模型地址只读取 `AI_API_KEY`。密钥仅放在后端。
+
+追问的模型请求限时 15 秒，深度蓝图限时 85 秒。反向代理的读取超时需覆盖该时长。上游超时、异常或缺少追问和行动时，服务退还当次额度。健康检查只确认服务进程可访问，实际鉴权要通过追问验证。
+
+## 单独启动后端
 
 ```bash
 cd server
@@ -43,6 +49,7 @@ Nginx 反代示例：
 ```nginx
 location /api/ {
   proxy_pass http://127.0.0.1:8787;
+  proxy_read_timeout 95s;
   proxy_set_header Host $host;
   proxy_set_header X-Real-IP $remote_addr;
   proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;

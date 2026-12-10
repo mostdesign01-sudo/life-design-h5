@@ -3,10 +3,13 @@ const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 
-const PORT = Number(process.env.PORT || 8787);
-const HOST = process.env.HOST || "127.0.0.1";
-const AI_API_KEY = process.env.AI_API_KEY || "";
-const AI_BASE_URL = (process.env.AI_BASE_URL || "https://api.openai.com/v1").replace(/\/$/, "");
+const preview = process.argv.includes("--preview");
+const PORT = preview ? 8787 : Number(process.env.PORT || 8787);
+const HOST = preview ? "127.0.0.1" : process.env.HOST || "127.0.0.1";
+const OPENAI_URL = "https://api.openai.com/v1";
+const AI_BASE_URL = (process.env.AI_BASE_URL || OPENAI_URL).replace(/\/$/, "");
+// Never forward an account's OpenAI key to a separately configured provider.
+const AI_API_KEY = process.env.AI_API_KEY || (AI_BASE_URL === OPENAI_URL && process.env.OPENAI_API_KEY) || "";
 const AI_MODEL = process.env.AI_MODEL || "gpt-4.1-mini";
 const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || "https://mostdesign01-sudo.github.io,http://127.0.0.1:8024,http://localhost:8024,null")
   .split(",")
@@ -139,9 +142,9 @@ function consumeQuota(userId) {
   throw error;
 }
 
-function refundQuota(userId, source) {
+function refundQuota(userId, { source, quota }) {
   const user = ensureUser(userId);
-  const day = todayKey();
+  const day = quota.date;
   if (source === "daily_free" && user.dailyUsage[day] > 0) {
     user.dailyUsage[day] -= 1;
   }
@@ -310,7 +313,7 @@ const COACH_STEP_FOCUS = {
 
 function validateCoachPayload(payload) {
   validatePayload(payload);
-  if (!COACH_STEP_FOCUS[payload.stepId]) {
+  if (typeof payload.stepId !== "string" || !Object.hasOwn(COACH_STEP_FOCUS, payload.stepId)) {
     throw Object.assign(new Error("这个步骤暂不支持 AI 关键追问"), { status: 400 });
   }
 }
@@ -387,7 +390,7 @@ function buildCoachPrompt(payload) {
   ].join("\n");
 }
 
-async function requestChatCompletion({ messages, temperature = 0.72, maxTokens }) {
+async function requestChatCompletion({ messages, temperature = 0.72, maxTokens, timeoutMs }) {
   if (!AI_API_KEY) {
     throw Object.assign(new Error("服务器未配置 AI_API_KEY"), { status: 500 });
   }
@@ -399,21 +402,28 @@ async function requestChatCompletion({ messages, temperature = 0.72, maxTokens }
   };
   if (maxTokens) body.max_tokens = maxTokens;
 
-  const response = await fetch(`${AI_BASE_URL}/chat/completions`, {
-    method: "POST",
-    headers: {
-      "Authorization": `Bearer ${AI_API_KEY}`,
-      "Content-Type": "application/json"
-    },
-    body: JSON.stringify(body)
-  });
-
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    const message = data.error?.message || data.message || `模型接口返回 ${response.status}`;
-    throw Object.assign(new Error(message), { status: response.status });
+  // Finish before the browser gives up so failures go through the quota refund path.
+  const signal = AbortSignal.timeout(timeoutMs);
+  try {
+    const response = await fetch(`${AI_BASE_URL}/chat/completions`, {
+      method: "POST",
+      signal,
+      headers: {
+        "Authorization": `Bearer ${AI_API_KEY}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify(body)
+    });
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw Object.assign(new Error(`模型服务返回 ${response.status}`), { status: 502 });
+    }
+    return await response.json();
+  } catch (error) {
+    if (signal.aborted) throw Object.assign(new Error("模型响应超时，请稍后再试"), { status: 504 });
+    if (error.status === 502) throw error;
+    throw Object.assign(new Error("模型服务暂时不可用，请稍后再试"), { status: 502 });
   }
-  return data;
 }
 
 async function callModel(payload) {
@@ -422,11 +432,12 @@ async function callModel(payload) {
       { role: "system", content: SYSTEM_PROMPT },
       { role: "user", content: buildUserPrompt(payload) }
     ],
-    temperature: 0.72
+    temperature: 0.72,
+    timeoutMs: 85000
   });
 
   const analysisMarkdown = data.choices?.[0]?.message?.content || "";
-  if (!analysisMarkdown.trim()) {
+  if (typeof analysisMarkdown !== "string" || !analysisMarkdown.trim()) {
     throw Object.assign(new Error("模型没有返回分析内容"), { status: 502 });
   }
 
@@ -457,15 +468,23 @@ function limitText(value, maxLength) {
     .slice(0, maxLength);
 }
 
-function normalizeCoach(raw, fallbackText) {
-  const source = raw && typeof raw === "object" ? raw : {};
+function normalizeCoach(source) {
+  if (source?.safety === "support") {
+    const support = supportCoach();
+    support.headline = limitText(source.headline, 18) || support.headline;
+    support.reflection = limitText(source.reflection, 120) || support.reflection;
+    return support;
+  }
+  if (![source?.question, source?.prototype].every(value => typeof value === "string" && value.trim())) {
+    throw Object.assign(new Error("未收到完整的 AI 追问，请稍后再试"), { status: 502 });
+  }
   return {
-    headline: limitText(source.headline || "关键追问", 18),
-    reflection: limitText(source.reflection || fallbackText || "这里值得再停一下：真正的问题可能不在表层选项，而在你一直试图保护的东西。", 120),
-    question: limitText(source.question || "如果只允许你改变一个最小动作，你会先动哪一块？", 90),
-    prototype: limitText(source.prototype || "找一位相关经历的人聊 20 分钟，只问真实一天、代价和转折点。", 90),
-    watchout: limitText(source.watchout || "不要把一次原型误读成终身决定。", 70),
-    safety: source.safety === "support" ? "support" : "ok"
+    headline: limitText(source.headline, 18) || "关键追问",
+    reflection: limitText(source.reflection, 120),
+    question: limitText(source.question, 90),
+    prototype: limitText(source.prototype, 90),
+    watchout: limitText(source.watchout, 70),
+    safety: "ok"
   };
 }
 
@@ -517,19 +536,14 @@ async function callCoachModel(payload) {
       { role: "user", content: buildCoachPrompt(payload) }
     ],
     temperature: 0.55,
+    timeoutMs: 15000,
     maxTokens: 520
   });
   const content = data.choices?.[0]?.message?.content || "";
-  if (!content.trim()) {
+  if (typeof content !== "string" || !content.trim()) {
     throw Object.assign(new Error("模型没有返回关键追问内容"), { status: 502 });
   }
-  const coach = normalizeCoach(parseJsonObject(content), content);
-  // The model judged this a moment for support: keep its words, but always give the help lines.
-  if (coach.safety === "support") {
-    const fixed = supportCoach();
-    coach.prototype = fixed.prototype;
-    coach.watchout = fixed.watchout;
-  }
+  const coach = normalizeCoach(parseJsonObject(content));
   return {
     coach,
     model: data.model || AI_MODEL,
@@ -569,9 +583,9 @@ async function handleAnalyze(req, res, origin) {
       estimatedCostUsd,
       latencyMs: Date.now() - startedAt
     });
-    sendJson(res, 200, { ...result, quota: consumed.quota, estimatedCostUsd }, origin);
+    sendJson(res, 200, { ...result, quota: quotaFor(userId), estimatedCostUsd }, origin);
   } catch (error) {
-    refundQuota(userId, consumed.source);
+    refundQuota(userId, consumed);
     logUsage({
       feature: "deep_report",
       userId,
@@ -623,7 +637,7 @@ async function handleCoach(req, res, origin) {
     });
     sendJson(res, 200, { ...result, quota: quotaFor(userId), estimatedCostUsd }, origin);
   } catch (error) {
-    refundQuota(userId, consumed.source);
+    refundQuota(userId, consumed);
     logUsage({
       feature: "coach_step",
       stepId: payload.stepId,
@@ -651,8 +665,42 @@ async function handleRedeem(req, res, origin) {
   sendJson(res, 200, { ok: true, quota }, origin);
 }
 
+// The local preview serves only the public H5 assets, never server/.env or usage logs.
+const previewTypes = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".woff2": "font/woff2",
+  ".glb": "model/gltf-binary"
+};
+
+function servePreview(req, res) {
+  const pathname = req.url.split("?")[0];
+  const file = pathname === "/" ? "/planet.html" : pathname;
+  const isPage = file === "/planet.html" || file === "/index.html";
+  const publicAsset = /^\/(?:planet|vendor|assets\/character)\/(?:[\w-]+\/)*[\w-]+(?:\.[\w-]+)*\.(?:js|css|woff2|glb)$/.test(file);
+  if (!isPage && !publicAsset) return false;
+  fs.readFile(path.join(__dirname, "..", file), (error, data) => {
+    if (error) {
+      res.writeHead(404).end();
+      return;
+    }
+    res.writeHead(200, { "Content-Type": previewTypes[path.extname(file)], "Cache-Control": "no-store" });
+    res.end(data);
+  });
+  return true;
+}
+
 const server = http.createServer(async (req, res) => {
   const origin = req.headers.origin || "";
+  if (preview) {
+    const local = "http://127.0.0.1:8787";
+    if (req.headers.host !== "127.0.0.1:8787" || (origin && origin !== local) || req.url === "/api/stats") {
+      res.writeHead(403).end();
+      return;
+    }
+    if (req.method === "GET" && servePreview(req, res)) return;
+  }
 
   if (req.method === "OPTIONS") {
     res.writeHead(204, corsHeaders(origin));

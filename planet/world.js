@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { createPost, softTexture } from "./look.js";
 import {
-  R, Y, Z, SUN, POLE, TERMINATOR, PATH_ANGLE, shared, patchMaterial,
+  R, Y, Z, SUN, POLE, TERMINATOR, WIND, PATH_ANGLE, shared, patchMaterial,
   dirAt, surfaceRadius, placeOnPlanet, yawToward, rng, randomDir
 } from "./geo.js";
 import { buildSky, buildCloudSea, buildMotes } from "./sky.js";
@@ -9,7 +9,7 @@ import {
   buildPlanet, buildAtmosphere, buildGrass, scatter, flowerGeometry, mossyRockGeometry
 } from "./ground.js";
 import {
-  buildTree, buildBush, buildSpring, buildWorkshop, buildLanterns,
+  buildTree, buildBush, buildSpring, buildCottage, buildWorkshop, buildLanterns,
   buildBench, buildVine, buildSignpost, buildTraveler, buildFarPlanets
 } from "./props.js";
 
@@ -48,15 +48,23 @@ export function createWorld(canvas) {
   const envScene = new THREE.Scene();
   envScene.add(sky.clone());
   let envPlay = -1;
-  let envAt = -1e9;
-  function bakeEnv(play, time) {
-    if (scene.environment) scene.environment.dispose();
+  let envTarget;
+  let playChangedAt = 0;
+  function bakeEnv(play) {
     const page = skyUniforms.uCoverPage.value;
-    skyUniforms.uCoverPage.value = 0;
-    scene.environment = pmrem.fromScene(envScene, 0.05, 1, 400).texture;
-    skyUniforms.uCoverPage.value = page;
-    envPlay = play;
-    envAt = time;
+    const skyUp = skyUniforms.uSkyUp.value.clone();
+    try {
+      skyUniforms.uCoverPage.value = 0;
+      skyUniforms.uSkyUp.value.copy(Y);
+      const next = pmrem.fromScene(envScene, 0.05, 1, 400);
+      scene.environment = next.texture;
+      envTarget?.dispose();
+      envTarget = next;
+      envPlay = play;
+    } finally {
+      skyUniforms.uCoverPage.value = page;
+      skyUniforms.uSkyUp.value.copy(skyUp);
+    }
   }
 
   const clouds = buildCloudSea(rand);
@@ -140,8 +148,20 @@ export function createWorld(canvas) {
 
   const blockers = Object.values(layout).map(item => ({ dir: item.dir, radius: item.radius }));
 
+  const cottage = buildCottage();
+  for (const [latitude, longitude, size, yaw] of [
+    [66, 163, 0.70, -0.24], [76, 182, 0.56, 0.38], [69, 205, 0.66, -0.12]
+  ]) {
+    const dir = dirAt(latitude, longitude);
+    const house = cottage.clone();
+    house.scale.setScalar(size);
+    placeOnPlanet(house, dir, yawToward(dir, POLE) + yaw, -0.035);
+    scene.add(house);
+    blockers.push({ dir, radius: 0.68 * size / R });
+  }
+
   const trees = [];
-  const treeSpots = [[58, 20, 0.86], [62, 95, 0.64], [55, 150, 0.91], [64, 225, 0.78], [58, 285, 0.74], [70, 330, 0.75], [105, 200, 0.72], [120, 300, 0.66]];
+  const treeSpots = [[58, 20, 0.86], [62, 95, 0.64], [55, 150, 0.91], [64, 236, 0.78], [58, 285, 0.74], [70, 330, 0.75], [105, 200, 0.72], [120, 300, 0.66]];
   treeSpots.forEach(([a, b, s]) => {
     const dir = dirAt(a, b);
     if (blockers.some(item => dir.angleTo(item.dir) < item.radius + 0.18)) return;
@@ -149,6 +169,7 @@ export function createWorld(canvas) {
     placeOnPlanet(tree.group, dir, rand() * 6, -0.04);
     scene.add(tree.group);
     popIn(tree.group, 0.15 + trees.length * 0.05);
+    tree.wind = WIND.clone().applyQuaternion(tree.group.quaternion.clone().invert());
     trees.push(tree);
     blockers.push({ dir, radius: (0.22 * s) / R });
   });
@@ -179,6 +200,9 @@ export function createWorld(canvas) {
     if (dir.dot(POLE) < 0 && rand() < 0.75) dir.multiplyScalar(-1);
     return { dir, spread: 0.04 + rand() * 0.055, colour: i % flowerPalette.length };
   });
+  for (const [lat, lon] of [[28, 144], [38, 152], [28, 161], [38, 174], [26, 195]]) {
+    drifts.push({ dir: dirAt(lat, lon), spread: 0.037, colour: drifts.length % 2 });
+  }
   const flowers = scatter(rand, 400, blockers, flowerGeometry(), flowerMat, {
     avoidPath: true, tilt: 0.12, scaleMin: 0.85, scaleMax: 1.2,
     near: r => {
@@ -235,6 +259,13 @@ export function createWorld(canvas) {
   let tiltShift = true;
   let qualityLevel = 2;
   let benchGaze = 0;
+  let villageBlend = 0;
+  function setVillageHorizon(active, dt) {
+    // On this side of the sphere, the local horizon tilts well away from world Y.
+    const blend = 1 - Math.exp(-dt * 2);
+    skyUniforms.uSkyUp.value.lerp(active ? layout.workshop.dir : Y, blend).normalize();
+    villageBlend += (Number(active) - villageBlend) * blend;
+  }
   function setBenchGaze(value) {
     benchGaze = THREE.MathUtils.clamp(value, 0, 1);
   }
@@ -243,8 +274,8 @@ export function createWorld(canvas) {
   const target = { ...current };
   const velocity = { health: 0, work: 0, play: 0, love: 0 };
   const windowCalm = new THREE.Color(0xffb455);
-  const windowHot = new THREE.Color(0xff2a00);
-  const smokeDark = new THREE.Color(0x3b3742);
+  const windowHot = new THREE.Color(0xe99760);
+  const smokeDark = new THREE.Color(0x938994);
   const smokeLight = new THREE.Color(0xfff6f0);
   const fogTint = new THREE.Color(0xe8ddd0);
   const studioSky = new THREE.Color(0xe4e5e8);
@@ -265,6 +296,7 @@ export function createWorld(canvas) {
   const spinQuat = new THREE.Quaternion();
 
   function setTargets(next) {
+    if (next.play !== undefined && next.play !== target.play) playChangedAt = clockTime;
     Object.assign(target, next);
   }
 
@@ -308,11 +340,18 @@ export function createWorld(canvas) {
     flowers.mesh.count = Math.round(flowers.max * (0.12 + 0.88 * h));
   }
 
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  const chimneyWind = WIND.clone().applyQuaternion(workshop.group.quaternion.clone().invert());
+  function breezeAt(time) {
+    return reducedMotion.matches ? 0 : THREE.MathUtils.smoothstep(Math.sin(time * 0.66), -0.42, 0.83);
+  }
   function updateWorkshop(v, dt, time) {
     const w = current.work;
+    if (!reducedMotion.matches) v.rotor.rotation.z -= dt * (0.24 + (1 - THREE.MathUtils.clamp(w, 0, 1)) * 0.8);
     v.windowMat.emissive.copy(windowCalm).lerp(windowHot, THREE.MathUtils.clamp((1 - w) * 1.4 - 0.2, 0, 1));
-    v.windowMat.emissiveIntensity = 0.9 + Math.sin(time * 9) * 0.3 * (1 - w);
-    const rate = 1.5 + (1 - w) * 12;
+    v.windowMat.emissiveIntensity = 0.9 + Math.sin(time * 2) * 0.09 * (1 - w);
+    const drift = 0.035 + breezeAt(time - 0.7) * 0.34;
+    const rate = 1.5 + (1 - w) * 6;
     v.spawn += dt * rate;
     const smoke = v.smoke;
     const alphas = smoke.mesh.geometry.getAttribute("aAlpha");
@@ -358,8 +397,8 @@ export function createWorld(canvas) {
       smoke.mesh.getMatrixAt(i, smokeMat4);
       smokeMat4.decompose(smokePos, smokeQuat, smokeScale);
       smokePos.y += dt * (0.35 + (1 - w) * 0.25);
-      smokePos.x += smoke.drifts[i * 2] * dt;
-      smokePos.z += smoke.drifts[i * 2 + 1] * dt;
+      smokePos.x += (smoke.drifts[i * 2] + chimneyWind.x * drift) * dt;
+      smokePos.z += (smoke.drifts[i * 2 + 1] + chimneyWind.z * drift) * dt;
       const size = smoke.sizes[i] * (0.75 + (1.7 + (1 - w) * 1.9) * Math.pow(k, 0.55));
       smokeScale.set(size, size, size);
       // Every puff slowly turns on its own axis so facets never line up across instances.
@@ -379,6 +418,7 @@ export function createWorld(canvas) {
 
   function update(dt, time) {
     shared.uTime.value = time;
+    shared.uBreeze.value = breezeAt(time);
     clockTime = time;
     const k = 1 - Math.exp(-dt * 2.5);
     Object.keys(current).forEach(key => {
@@ -444,8 +484,9 @@ export function createWorld(canvas) {
 
     const play = current.play;
     const mood = setMood(play, time);
-    // Rebake the env map only when the mood actually moved: a few times per session, not per frame.
-    if (envPlay < 0 || (Math.abs(play - envPlay) > 0.04 && time - envAt > 400)) bakeEnv(play, time);
+    // The animation clock is in seconds. Wait for both the slider and the spring to settle.
+    const settled = time - playChangedAt >= 0.4 && Math.abs(play - target.play) < 0.01 && Math.abs(velocity.play) < 0.04;
+    if (envPlay < 0 || (settled && Math.abs(play - envPlay) > 0.04)) bakeEnv(play);
     shared.uHaze.value.copy(fogTint).lerp(mood.skyLight, 0.24);
     shared.uSunTint.value.copy(mood.light);
     const gaze = benchGaze;
@@ -460,7 +501,7 @@ export function createWorld(canvas) {
     scene.fog.color.copy(shared.uHaze.value);
     clouds.materials.forEach(m => {
       m.color.copy(cloudDull).lerp(cloudVivid, mood.vivid * 0.7);
-      m.opacity = THREE.MathUtils.lerp(0.70, 0.035, coverPage);
+      m.opacity = THREE.MathUtils.lerp(0.70 - 0.32 * villageBlend, 0.035, coverPage);
     });
     atmosphere.material.uniforms.uStrength.value = 0.11 + mood.vivid * 0.09;
 
@@ -474,9 +515,10 @@ export function createWorld(canvas) {
     sign.halo.visible = diaryReady;
     workshop.windowMat.emissiveIntensity += bumpAt(fx.flash, 0.5) * 1.5;
 
+    const canopyBreeze = breezeAt(time - 0.32);
     trees.forEach(tree => {
-      tree.crown.rotation.z = Math.sin(time * 0.9 + tree.phase) * 0.025;
-      tree.crown.rotation.x = Math.sin(time * 0.7 + tree.phase * 1.3) * 0.02;
+      tree.crown.rotation.z = -tree.wind.x * canopyBreeze * (0.075 + Math.sin(time + tree.phase) * 0.012);
+      tree.crown.rotation.x = tree.wind.z * canopyBreeze * 0.07;
       tree.group.visible = !cull || cullTmp.copy(tree.group.position).sub(cull.look).dot(cull.dir) < 1.2;
     });
     bushes.forEach(bush => {
@@ -499,7 +541,7 @@ export function createWorld(canvas) {
 
     clouds.group.rotation.y = time * 0.004;
     farPlanets.forEach(p => {
-      p.group.visible = coverPage < 0.22;
+      p.group.visible = coverPage < 0.22 && benchGaze < 0.1;
       p.group.position.y = p.pos[1] + Math.sin(time * 0.4 + p.phase) * 0.6;
       p.group.rotation.y = time * 0.08 + p.phase;
     });
@@ -530,23 +572,30 @@ export function createWorld(canvas) {
   }
 
   function snapshot(cam, size) {
-    renderer.setPixelRatio(1);
-    renderer.setSize(size, size, false);
-    post.setSize(size, size, 1);
-    post.setTiltShift(false);
-    clouds.group.visible = false;
-    sky.position.copy(cam.position);
     const fog = scene.fog;
-    scene.fog = null;
-    post.render(cam, 0);
-    scene.fog = fog;
-    clouds.group.visible = true;
-    post.setTiltShift(tiltShift);
-    const out = document.createElement("canvas");
-    out.width = out.height = size;
-    out.getContext("2d").drawImage(renderer.domElement, 0, 0, size, size);
-    setSize(window.innerWidth, window.innerHeight);
-    return out;
+    const cloudsVisible = clouds.group.visible;
+    const skyPosition = sky.position.clone();
+    const sizeBefore = renderer.getSize(new THREE.Vector2());
+    try {
+      renderer.setPixelRatio(1);
+      renderer.setSize(size, size, false);
+      post.setSize(size, size, 1);
+      post.setTiltShift(false);
+      clouds.group.visible = false;
+      sky.position.copy(cam.position);
+      scene.fog = null;
+      post.render(cam, 0);
+      const out = document.createElement("canvas");
+      out.width = out.height = size;
+      out.getContext("2d").drawImage(renderer.domElement, 0, 0, size, size);
+      return out;
+    } finally {
+      scene.fog = fog;
+      sky.position.copy(skyPosition);
+      clouds.group.visible = cloudsVisible;
+      post.setTiltShift(tiltShift);
+      setSize(sizeBefore.x, sizeBefore.y);
+    }
   }
 
   // See-through window around the traveler (screen-space). Main.js writes this each frame.
@@ -558,7 +607,7 @@ export function createWorld(canvas) {
     renderer, scene, camera, sky, clouds: clouds.group, trees: trees.map(t => t.group), bushes, objects, farPlanets, blockers,
     setCoverPage: value => { coverPage = value; },
     setTargets, snap, update, render, setSize, setQuality, snapshot, kickDust, celebrate, setDiaryReady, setNearCull,
-    setFocus: post.setFocus, setSeeThrough, setBenchGaze, get benchGaze() { return benchGaze; }, get resolutionScale() { return 1; },
+    setFocus: post.setFocus, setSeeThrough, setVillageHorizon, setBenchGaze, get benchGaze() { return benchGaze; }, get resolutionScale() { return 1; },
     get quality() { return qualityLevel; }
   };
 }

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { requestCoreProblemCoach, getSavedCoreProblemCoach } from "../planet/state.js";
+import { requestCoreProblemCoach, getSavedCoreProblemCoach, loadLifeState } from "../planet/state.js";
 
 const fresh = () => ({
   answers: { dashboard: {health: 5, work: 6, play: 4, love: 7, note: "这段日记不应上传"}, coreProblem: "想有一段完整的创作时间" },
@@ -88,5 +88,41 @@ test("a late planet reply never overwrites shared questionnaire progress", async
   } finally {
     globalThis.localStorage = prior;
     globalThis.fetch = priorFetch;
+  }
+});
+
+test("legacy saves recover missing scores while retaining zero, notes and later steps", () => {
+  const originalStorage = globalThis.localStorage;
+  try {
+    for (const dashboard of [null, { health: 0, work: "9", play: -2, love: "invalid", note: "个人备注" }]) {
+      const answers = { dashboard, energy: "午后散步" };
+      globalThis.localStorage = { getItem: () => JSON.stringify({ answers }) };
+      const saved = loadLifeState();
+      assert.equal(saved.answers.energy, answers.energy);
+      assert.deepEqual(saved.answers.dashboard, dashboard
+        ? { health: 0, work: 9, play: 0, love: 5, note: "个人备注" }
+        : { health: 5, work: 5, play: 5, love: 5, note: "" });
+    }
+  } finally {
+    globalThis.localStorage = originalStorage;
+  }
+});
+
+test("quota exhaustion and support are distinct from a malformed coach reply", async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    const quota = { date: "2026-01-01", coachRemaining: 0 };
+    globalThis.fetch = async () => Response.json({ quota }, { status: 402 });
+    const state = fresh();
+    const exhausted = await requestCoreProblemCoach(state);
+    assert.equal(exhausted.exhaustedOn, quota.date);
+    state.aiCoach.coreProblem = { ...exhausted, exhaustedOn: "2001-01-01" };
+    assert.equal(getSavedCoreProblemCoach(state), undefined);
+    globalThis.fetch = async () => Response.json({ coach: { safety: "support" } });
+    const support = await requestCoreProblemCoach(state);
+    assert.equal(support.status, "done");
+    assert.equal(support.result.safety, "support");
+  } finally {
+    globalThis.fetch = originalFetch;
   }
 });

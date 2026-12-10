@@ -3,7 +3,9 @@
 const STORAGE_KEY = "lifeDesignH5StateV1";
 const PLANET_KEY = "lifeDesignPlanetV1";
 const AI_ENDPOINT_STORAGE_KEY = "lifeDesignAiEndpointV1";
-const DEFAULT_AI_ENDPOINT = "https://api.mostdesign.cn/api/analyze-life-design";
+const DEFAULT_AI_ENDPOINT = globalThis.location?.origin === "http://127.0.0.1:8787"
+  ? "http://127.0.0.1:8787/api/analyze-life-design"
+  : "https://api.mostdesign.cn/api/analyze-life-design";
 const AI_USER_STORAGE_KEY = "lifeDesignAnonymousUserV1";
 
 // Plain signals of hopelessness or self-harm; the same list is in index.html and server/index.js.
@@ -61,12 +63,19 @@ export function loadLifeState() {
 
 function normalizeLifeState(parsed) {
   if (!parsed) return structuredClone(initialState);
+  const dashboard = { ...initialState.answers.dashboard };
+  for (const { key } of dashboardItems) {
+    const raw = parsed.answers?.dashboard?.[key];
+    const value = typeof raw === "string" && raw.trim() ? Number(raw) : raw;
+    if (Number.isFinite(value)) dashboard[key] = Math.max(0, Math.min(10, Math.round(value)));
+  }
+  if (typeof parsed.answers?.dashboard?.note === "string") dashboard.note = parsed.answers.dashboard.note;
   return {
     ...structuredClone(initialState),
     ...parsed,
     answers: {
-      ...structuredClone(initialState.answers),
-      ...(parsed.answers || {})
+      ...(parsed.answers || {}),
+      dashboard
     },
     completed: Array.isArray(parsed.completed) ? parsed.completed : [],
     feedback: parsed.feedback || {},
@@ -161,13 +170,15 @@ function coachDashboard(state) {
   return Object.fromEntries(["health", "work", "play", "love"].map(key => [key, state.answers.dashboard[key]]));
 }
 
-function coreProblemSignature(state) {
+export function coreProblemSignature(state) {
   return hashText(JSON.stringify({ dashboard: coachDashboard(state), coreProblem: state.answers.coreProblem }));
 }
 
 export function getSavedCoreProblemCoach(state) {
   const saved = state.aiCoach.coreProblem;
-  return saved?.signature === coreProblemSignature(state) ? saved : undefined;
+  if (saved?.signature !== coreProblemSignature(state)) return undefined;
+  if (saved.exhaustedOn && saved.exhaustedOn !== new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10)) return undefined;
+  return saved;
 }
 
 // An asynchronous result owns only one cache entry, not questionnaire progress.
@@ -207,8 +218,11 @@ export async function requestCoreProblemCoach(state) {
       })
     });
     const data = await response.json().catch(() => ({}));
+    if (response.status === 402 && data.quota?.coachRemaining === 0) {
+      return { signature, status: "error", exhaustedOn: data.quota.date, error: "今天的 AI 追问已用完，明天可以再来。" };
+    }
     if (!response.ok) throw new Error(data.error || data.message || `接口返回 ${response.status}`);
-    if (!data.coach || !["question", "prototype"].every(key => typeof data.coach[key] === "string" && data.coach[key].trim())) {
+    if (!data.coach || (data.coach.safety !== "support" && !["question", "prototype"].every(key => typeof data.coach[key] === "string" && data.coach[key].trim()))) {
       throw new Error("没有收到完整的 AI 追问");
     }
     return { signature, status: "done", result: data.coach, model: data.model || "", generatedAt: new Date().toISOString() };
