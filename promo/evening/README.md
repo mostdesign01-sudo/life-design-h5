@@ -1,0 +1,55 @@
+# 你的小星球 · 走慢一点
+
+六站、两段原创编曲、三个剪辑。产品内的「重看旅程」在本地按用户的四项评分播放。在这里，制作用的浏览器始终使用全新的临时上下文和演示数据。两者互相独立，网站不会加载宣传片或音轨文件。
+
+## 画面与声音
+
+| 时间（秒） | 玩法片 | 声音 |
+| --- | --- | --- |
+| 0–4 | 环绕星球，向泉水靠近 | 琴声和空气声 |
+| 4–8 | 健康自评从 2 到 8，水色转清 | 水泡 |
+| 8–12 | 工作从 2 到 7，风叶变慢，炊烟转白 | 风、木轴 |
+| 12–16 | 娱乐从 4 到 9，坐下看落日 | 延长弦音 |
+| 16–20 | 爱从 0 到 8，灯从两端依次亮起 | 八个玻璃音 |
+| 20–24 | 给困扰和日记各留两秒 | 萌芽、翻页 |
+| 24–30 | 全景，随后出现 8 / 7 / 9 / 8 的样例明信片 | 收束和弦 |
+
+10 秒短片的五个镜头为星球、泉水、工坊、长椅、星球，每两秒一镜。无字版保留完整六站、环境声和配乐，末尾继续看星球。声音用 NumPy 和 SciPy 合成，未引入第三方录音。画面使用项目模型及天空。镜头、示意滑杆和双生灯的暮色调色为影片专用。演示编号为 LD-0612，日期取生成当日。明信片使用产品导出函数，困扰、日记和 AI 追问内容均未传给出片程序。
+
+## 在仓库根目录复现
+
+需要 Python 3.12、Chromium、FFmpeg 和 ffprobe（带 libx264 和 AAC），以及 Noto Serif CJK 与 Noto Sans CJK 的 Regular 和 Bold 四个 TTC 文件。默认字体目录为 /usr/share/fonts/opentype/noto，中文简体字形索引为 2。也可以用 NOTO_DIR 指向同结构目录。已安装 Chromium 时可设 CHROMIUM_PATH 指向它的可执行文件。
+
+```sh
+python3 -m venv /tmp/planet-env
+. /tmp/planet-env/bin/activate
+python -m pip install -r promo/evening/requirements.txt
+python -m playwright install chromium
+
+run_dir=$(mktemp -d)
+echo "$run_dir"
+python promo/evening/score.py "$run_dir/audio"
+python promo/evening/render.py "$run_dir/stills" --width 1080 --plates
+python promo/evening/render.py "$run_dir/stills" --width 1920 --landscape
+python promo/evening/press.py "$run_dir/stills" "$run_dir/art"
+python promo/evening/compose.py "$run_dir/frames" "$run_dir/stills" "$run_dir/audio" "$run_dir/proof" --preview
+python promo/evening/render.py "$run_dir/frames" --width 576 --fps 24
+python promo/evening/compose.py "$run_dir/frames" "$run_dir/stills" "$run_dir/audio" "$run_dir/video"
+python promo/evening/check.py "$run_dir/video"
+```
+
+每个 3D 镜头都由 Three.js 按固定时间步进，构图样张与宽屏图单独以目标尺寸渲染。演示视频用 576 × 1024 的三维画面放大，中文与指示器直接按 1080 × 1920 合成。要制作原生全高清三维底片，可将最后一次 render.py 的宽度改成 1080，帧率保持 24。更换宽度前另建输出目录。只检查某一镜可加 `--shots 4 --sample`，采集该镜头首、中、尾三帧。完整渲染按顺序拍摄，单镜重拍时树叶、云和粒子的相位可能与整条渲染略有差异。
+
+输出的 Planet-30s、Planet-10s、Planet-Quiet 均为 9∶16 H.264 / AAC。加 `--version short` 可单独导出短片。压缩前音源分别为 score.wav 和 score-short.wav。静态物料包括八张有序的 3∶4 图文、一张长椅替换封面、两张竖版封面及一张横版主视觉。请把视频、图片和音频保存在工作目录，仓库只保留制作程序。
+
+## 组装离线放映页
+
+在仓库根目录用 esbuild 合并资源和完整问卷。离线版本会禁用网络接口与 AI 按钮。将生成的 H5 作为第四个参数传入。页面会在本地相对路径下读取三个短片、两版原声、所有图文和发布文案，未接入任何外部统计。单独修改影片或文案后，可再次打包。
+
+```sh
+npm install --prefix "$run_dir/deps" esbuild@0.28.2 @fontsource/noto-serif-sc@5.3.1
+python promo/evening/offline.py "$run_dir/Planet-Evening.html" "$run_dir/deps"
+python promo/evening/bundle.py "$run_dir/video" "$run_dir/art" "$run_dir/audio" "$run_dir/Planet-Evening.html" "$run_dir/release"
+```
+
+解压后用浏览器打开 Planet-Press 目录里的 index.html。请保留相邻的资源目录。

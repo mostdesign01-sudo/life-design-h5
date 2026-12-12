@@ -152,6 +152,7 @@ export function createWorld(canvas) {
   const blockers = Object.values(layout).map(item => ({ dir: item.dir, radius: item.radius }));
 
   const cottage = buildCottage();
+  const cottages = [];
   for (const [latitude, longitude, size, yaw] of [
     [66, 163, 0.70, -0.24], [76, 182, 0.56, 0.38], [69, 205, 0.66, -0.12]
   ]) {
@@ -160,6 +161,7 @@ export function createWorld(canvas) {
     house.scale.setScalar(size);
     placeOnPlanet(house, dir, yawToward(dir, POLE) + yaw, -0.035);
     scene.add(house);
+    cottages.push(house);
     blockers.push({ dir, radius: 0.68 * size / R });
   }
 
@@ -638,7 +640,7 @@ export function createWorld(canvas) {
   }
 
   return {
-    renderer, scene, camera, sky, clouds: clouds.group, trees: trees.map(t => t.group), bushes, objects, farPlanets, blockers,
+    renderer, scene, camera, sky, clouds: clouds.group, trees: trees.map(t => t.group), bushes, cottages, objects, farPlanets, blockers,
     frameSky: (x, y, sx, sy) => skyUniforms.uFrame.value.set(x, y, sx, sy),
     setCoverPage: value => { coverPage = value; },
     setTargets, snap, update, render, setSize, setQuality, snapshot, kickDust, celebrate, setDiaryReady, setNearCull,

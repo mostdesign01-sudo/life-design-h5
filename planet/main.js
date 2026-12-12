@@ -7,6 +7,7 @@ import {
   markCompleted, classifyProblem, coreProblemSignature, requestCoreProblemCoach, getSavedCoreProblemCoach, storeCoreProblemCoach, dashboardItems, hasRiskSignal, SUPPORT_TEXT
 } from "./state.js";
 import { createSound } from "./sound.js";
+import { turnCamera, createMotes } from "./motion.js";
 
 const SCORE_SCENES = {
   spring: {
@@ -227,6 +228,7 @@ measureCover();
 new ResizeObserver(measureCover).observe(skyWindow);
 
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
+const motes = createMotes(scene, objects, reduceMotion);
 const input = { x: 0, y: 0, keys: new Set() };
 let autoTarget = null;
 let walkWaypoints = null;
@@ -400,6 +402,7 @@ function standFromBench() {
 }
 
 function openSheet(state, html) {
+  cancelFinale();
   state.returnFocus = sheetState?.returnFocus || document.activeElement;
   sheetState = state;
   document.body.classList.add("has-sheet");
@@ -430,6 +433,7 @@ function openSheet(state, html) {
 }
 
 function closeSheet() {
+  stopReplay();
   if (!sheetState) return;
   const state = sheetState;
   sheetState = null;
@@ -822,18 +826,24 @@ function openDiary() {
 }
 
 // Walking the full loop earns a look at the whole planet before the postcard arrives.
+let finaleTimer;
+function cancelFinale() {
+  clearTimeout(finaleTimer);
+  cam.spinUntil = 0;
+  document.body.classList.remove("is-finale");
+}
 function finale() {
   closeSheet();
   if (reduceMotion.matches) { showPostcard(); return; }
   setOverview();
   cam.spinUntil = clockNow + 3.2;
-  sound.sparkle();
-  showToast("走完一圈了。看看你的星球现在的样子。");
-  setTimeout(() => {
-    if (sheetState) return;
-    if (cam.mode === "overview") setFollow();
+  document.body.classList.add("is-finale");
+  els.routeNext.focus({ preventScroll: true });
+  finaleTimer = setTimeout(() => {
+    if (sheetState || cam.mode !== "overview") return;
+    setFollow();
     showPostcard();
-  }, 3000);
+  }, 3200);
 }
 
 function postcardFile(url) {
@@ -879,11 +889,13 @@ function showPostcard() {
       <a class="btn btn-ghost" href="${FULL_URL}">继续问卷</a>
     </div>
     <div class="card-links">
+      <button class="btn-text" type="button" data-action="replay">重看旅程</button>
       <button class="btn-text" type="button" data-action="edit">改写日记</button>
       <button class="btn-text" type="button" data-action="close">回到星球</button>
     </div>
   `;
   const actions = {
+    replay: startReplay,
     edit() {
       closeSheet();
       openDiary.editing = true;
@@ -902,6 +914,140 @@ function showPostcard() {
     openSheet({ focusId: "sign", actions }, html);
   }
 }
+
+// Replay is a live rendering of the six landmarks. Only the public scores select
+// the captions. Keep the postcard mounted, with exactly the same file and scroll.
+const reel = document.getElementById("reel");
+const reelExit = document.getElementById("reelExit");
+const reelCaption = document.getElementById("reelCaption");
+const reelIndex = document.getElementById("reelIndex");
+const reelFade = document.getElementById("reelFade");
+const reelProgress = document.getElementById("reelProgress");
+const SHOT_SECONDS = 2.9;
+const SHOT_COUNT = QUESTS.length + 1; // Six stops and one wide shot to match the card.
+const verses = {
+  spring: ["今晚，早一点睡吧", "听一听，身体的声音", "把这泓清泉带回去"],
+  workshop: ["风再急，也可以歇一歇", "忙了一天，辛苦了", "记住今天的成就感"],
+  bench: ["天阴了，也能坐一会儿", "留一会儿，看看天", "今天的晚霞，归你了"],
+  lanterns: ["愿有人听你慢慢说", "总有一盏灯，让你想起谁", "灯亮了，想起谁了吗"],
+  vine: ["有些结，可以慢慢解"],
+  sign: ["这一刻，寄给自己"]
+};
+let replay = null;
+
+// Clear foreground props that intersect the frame in portrait. Record only
+// visible groups so an interrupted shot restores exactly what it hid.
+const offscreen = {
+  spring: ["sign", "workshop"], workshop: ["spring"], bench: ["lanterns"],
+  lanterns: ["sign", "spring"], vine: ["workshop"], sign: ["vine"]
+};
+function frameReplay(id) {
+  replay.hiddenProps?.forEach(group => { group.visible = true; });
+  if (!id) { replay.hiddenProps = null; return; }
+  const groups = offscreen[id].flatMap(key => objects[key].parts);
+  if (id === "spring" || id === "workshop") groups.push(...world.cottages);
+  replay.hiddenProps = groups.filter(group => group.visible);
+  replay.hiddenProps.forEach(group => { group.visible = false; });
+}
+
+function startReplay() {
+  if (replay || !sheetState) return;
+  replay = {
+    elapsed: 0, index: -1, cue: false,
+    focusId: cam.focusId, forward: camForward.clone(),
+    pose: { ...player, dir: player.dir.clone(), facing: player.facing.clone() }
+  };
+  document.body.classList.add("is-replay");
+  reel.hidden = false;
+  reelExit.focus({ preventScroll: true });
+  els.sheet.inert = true;
+  updateReplay(0);
+}
+
+function stopReplay() {
+  if (!replay) return;
+  standFromBench();
+  const { dir, facing, ...pose } = replay.pose;
+  Object.assign(player, pose);
+  player.dir.copy(dir);
+  player.facing.copy(facing);
+  camForward.copy(replay.forward);
+  cam.focusId = replay.focusId;
+  frameReplay();
+  replay = null;
+  motes.stop();
+  reel.hidden = true;
+  els.sheet.inert = false;
+  document.body.classList.remove("is-replay");
+  els.sheet.querySelector('[data-action="replay"]')?.focus({ preventScroll: true });
+  // Jump back to the postcard's framing instead of orbiting across the globe.
+  updatePlayer(0, clockNow);
+  updateBenchGaze(true);
+  updateCamera(0, clockNow, true);
+}
+
+function updateReplay(dt) {
+  if (!replay || document.hidden) return;
+  replay.elapsed += dt;
+  const index = Math.floor(replay.elapsed / SHOT_SECONDS);
+  if (index >= SHOT_COUNT) return stopReplay();
+  const local = replay.elapsed - index * SHOT_SECONDS;
+  const edge = Math.min(local, SHOT_SECONDS - local);
+  reelFade.style.opacity = reduceMotion.matches ? "0" : 1 - THREE.MathUtils.smoothstep(edge, 0, .34);
+  reelProgress.style.transform = `scaleX(${(reduceMotion.matches ? index + 1 : replay.elapsed / SHOT_SECONDS) / SHOT_COUNT})`;
+  if (index === QUESTS.length) {
+    if (!replay.wide) {
+      replay.wide = true;
+      frameReplay();
+      player.dir.copy(POLE);
+      player.lookTarget = objects.spring.dir;
+      tangentToward(player.dir, player.lookTarget, player.facing);
+      reelIndex.textContent = "星球手记";
+      reelCaption.textContent = "你的小星球";
+      world.frameSky(.5, .59, Math.max(1, innerWidth / innerHeight), Math.max(1, innerHeight / innerWidth));
+    }
+    return;
+  }
+  const { id, name } = QUESTS[index];
+  const scene = SCORE_SCENES[id];
+  const score = scene ? Number(life.answers.dashboard[scene.key] ?? 5) : 0;
+  if (replay.index !== index) {
+    standFromBench();
+    motes.stop();
+    frameReplay(id);
+    replay.index = index;
+    replay.cue = false;
+    cam.focusId = id;
+    const obj = objects[id];
+    player.standTarget = null;
+    player.lookTarget = obj.dir;
+    player.speed = 0;
+    if (id === "bench") seatOnBench();
+    else {
+      const dist = obj.reach + .05;
+      // Approach the diary from the vine, to see the writing face of the sign.
+      const approach = id === "sign" ? objects.vine.dir : POLE;
+      const spot = standSpot(obj) || obj.dir.clone().multiplyScalar(Math.cos(dist))
+        .addScaledVector(tangentToward(obj.dir, approach), Math.sin(dist));
+      player.dir.copy(spot);
+      tangentToward(player.dir, obj.dir, player.facing);
+    }
+    reelIndex.textContent = `0${index + 1} / 06　${name}`;
+    reelCaption.textContent = verses[id][scoreBand(score)];
+  }
+  if (!replay.cue && local >= .4) {
+    replay.cue = true;
+    motes.emit(id, clockNow);
+    sound.reply(id, score);
+  }
+}
+reelExit.addEventListener("click", stopReplay);
+document.addEventListener("keydown", event => {
+  if (!replay) return;
+  event.stopImmediatePropagation();
+  if (event.key === "Escape") { event.preventDefault(); stopReplay(); }
+  else if (event.key === "Tab") { event.preventDefault(); reelExit.focus(); }
+}, true);
 
 function openFarPlanet(p) {
   openSheet({}, `
@@ -974,6 +1120,7 @@ function makePostcard(linkText = SHARE_HOST) {
   const forward = tangentToward(POLE, objects.spring.dir);
   const side = new THREE.Vector3().crossVectors(POLE, forward);
   let card;
+  motes.stop();
   try {
     position.copy(POLE).multiplyScalar(surfaceRadius(POLE) - .01);
     quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(side, POLE, forward));
@@ -1027,22 +1174,23 @@ function makePostcard(linkText = SHARE_HOST) {
 
 // Every confirmed answer gets a visible and audible result on its object, and the traveler hops.
 function celebrate(id, score) {
-  world.celebrate(id);
-  react.hop = clockNow;
-  if (id === "lanterns") sound.bulbs(score);
-  else if (id === "workshop") sound.puff();
-  else if (id === "vine") sound.sparkle();
-  sound.confirm(score);
+  if (!reduceMotion.matches) {
+    world.celebrate(id);
+    react.hop = clockNow;
+    motes.emit(id, clockNow);
+  }
+  sound.reply(id, score);
 }
 
 // ---------- camera modes ----------
 
 function setFollow() {
+  cancelFinale();
   document.body.classList.remove("is-intro");
   if (cam.mode === "intro") {
     // Landing: hold wide for a beat, then dive, and squash the traveler on touchdown.
     cam.dive = reduceMotion.matches ? -10 : clockNow;
-    react.land = clockNow + 1.15;
+    react.land = cam.dive + 1.15;
     // Land facing the first unvisited stop, with the camera behind, so the next step is in view.
     const first = objects[nextQuest()?.id];
     if (first) {
@@ -1052,8 +1200,11 @@ function setFollow() {
         camForward.copy(face);
       }
     }
-    sound.whoosh();
-    setTimeout(() => sound.land(), 1150);
+    if (!reduceMotion.matches) {
+      document.body.classList.add("is-landing");
+      sound.whoosh();
+      setTimeout(() => document.body.classList.remove("is-landing"), 1300);
+    }
   }
   cam.mode = "follow";
   document.body.classList.remove("is-overview");
@@ -1151,6 +1302,7 @@ els.freeExplore.addEventListener("click", () => land(false));
 // Measure the space left for both subjects, including the host app and software keyboard.
 const sideSheet = matchMedia("(max-height: 550px) and (min-width: 620px)");
 function focusInsets() {
+  if (replay) return { top: Math.max(12, els.questCard.parentElement.offsetTop), bottom: innerHeight * .21, right: 0 };
   if (!sheetState) return { top: 0, bottom: 0, right: 0 };
   const top = Math.max(12, els.questCard.parentElement.offsetTop);
   if (sideSheet.matches) return { top, bottom: 0, right: els.sheet.offsetWidth + 12 };
@@ -1160,17 +1312,25 @@ const desired = { dir: new THREE.Vector3(), look: new THREE.Vector3(), up: new T
 // Camera elevation above the ground plane: the classic isometric angle, a little steeper.
 const ELEVATION = THREE.MathUtils.degToRad(38);
 
-function updateCamera(dt, time) {
+let lastShot = "intro";
+let cutTime = -10;
+function updateCamera(dt, time, snap = false) {
   const inset = focusInsets();
   const up = player.dir;
   const base = tmpV.copy(up).multiplyScalar(surfaceRadius(up));
-  if (cam.mode === "intro") {
+  if (replay?.wide) {
+    const t = reduceMotion.matches ? .5 : THREE.MathUtils.smoothstep(replay.elapsed % SHOT_SECONDS, 0, SHOT_SECONDS);
+    desired.dir.copy(coverDirection).applyAxisAngle(POLE, (t - .5) * .18);
+    desired.look.set(0, 0, 0);
+    desired.up.copy(coverUp);
+    desired.view = viewHeightFor(14.8, 12.2) * (.86 + .16 * t);
+  } else if (cam.mode === "intro") {
     desired.dir.copy(coverDirection).applyAxisAngle(POLE, reduceMotion.matches ? 0 : Math.sin(time * 0.16) * 0.09);
     desired.look.set(0, 0, 0);
     desired.up.copy(coverUp);
     desired.view = coverFrame.view;
   } else if (cam.mode === "overview") {
-    if (time < (cam.spinUntil ?? 0)) orbit.yaw += dt * 0.28;
+    if (time < (cam.spinUntil ?? 0)) orbit.yaw += dt * .32 * Math.sin(Math.PI * (cam.spinUntil - time) / 3.2);
     orbitDirection(desired.dir);
     desired.look.set(0, 0, 0);
     desired.up.set(0, 1, 0);
@@ -1186,7 +1346,8 @@ function updateCamera(dt, time) {
     } else if (obj.front) {
       // The traveler steps to one side (see standSpot); the camera swings to the other.
       const side = new THREE.Vector3().crossVectors(od, obj.front).normalize();
-      away = obj.front.clone().multiplyScalar(Math.cos(0.75)).addScaledVector(side, -Math.sin(0.75)).normalize();
+      const angle = replay && obj.id === "workshop" ? .47 : .75;
+      away = obj.front.clone().multiplyScalar(Math.cos(angle)).addScaledVector(side, -Math.sin(angle)).normalize();
     } else {
       away = tangentToward(od, player.dir);
       if (away.lengthSq() < 0.5) away.copy(camForward).negate();
@@ -1195,7 +1356,8 @@ function updateCamera(dt, time) {
     }
     // The bench is about the sky, so that stop looks up from low down and lets the sky fill the frame.
     const elevation = obj.id === "bench" ? THREE.MathUtils.degToRad(10)
-      : obj.id === "workshop" ? THREE.MathUtils.degToRad(19) : ELEVATION;
+      : obj.id === "workshop" ? THREE.MathUtils.degToRad(replay ? 14 : 19)
+      : replay ? THREE.MathUtils.degToRad(obj.id === "spring" ? 26 : 21) : ELEVATION;
     desired.dir.copy(od).multiplyScalar(Math.sin(elevation)).addScaledVector(away, Math.cos(elevation));
     desired.look.copy(objPos).addScaledVector(od, (obj.id === "bench" ? 1.4 : 0.5) * obj.focus);
     desired.up.copy(od);
@@ -1204,11 +1366,20 @@ function updateCamera(dt, time) {
     // Only when the traveler is actually standing nearby; otherwise frame the object alone.
     const near = travelerPos.distanceTo(objPos) < 2.6;
     const gap = near ? travelerPos.distanceTo(objPos) : 0;
-    if (near) desired.look.lerp(tmpV.copy(travelerPos).addScaledVector(od, 0.5), 0.3);
+    if (near) {
+      const weight = replay && obj.front ? (obj.id === "lanterns" ? .42 : .36) : .3;
+      desired.look.lerp(tmpV.copy(travelerPos).addScaledVector(od, 0.5), weight);
+    }
     const freeH = Math.max(96, innerHeight - inset.bottom - inset.top);
     const freeW = innerWidth - inset.right;
     const fit = Math.max(2.9 * obj.focus, gap * 1.7 + 1.15);
     desired.view = Math.max(fit * 1.08 * innerHeight / freeW, fit * .97 * innerHeight / freeH);
+    if (replay) {
+      const t = reduceMotion.matches ? .5 : THREE.MathUtils.smoothstep(replay.elapsed % SHOT_SECONDS, 0, SHOT_SECONDS);
+      desired.dir.applyAxisAngle(od, (t - .5) * (obj.id === "bench" ? .14 : .3));
+      const scale = obj.id === "lanterns" ? 1.025 : obj.id === "spring" || obj.id === "workshop" ? .934 : 1;
+      desired.view *= scale - t * .104;
+    }
     const punch = (time - react.hop) / 0.6;
     if (punch > 0 && punch < 1) desired.view *= 1 - Math.sin(punch * Math.PI) * 0.08;
   } else {
@@ -1223,7 +1394,11 @@ function updateCamera(dt, time) {
   }
   // Dive: a short anticipation (the wide view eases out a little), then a slower, smooth descent.
   const diveT = time - (cam.dive ?? -10);
-  if (diveT < 0.3) {
+  if (!cam.landed && cam.dive >= 0 && diveT >= 1.15) {
+    cam.landed = true;
+    if (diveT < 1.6) sound.land();
+  }
+  if (diveT < 0.3 && cam.mode === "follow") {
     desired.dir.copy(cam.dir);
     desired.look.set(0, 0, 0);
     desired.up.copy(coverUp);
@@ -1231,17 +1406,24 @@ function updateCamera(dt, time) {
   }
   const atMill = (cam.mode === "follow" && autoTarget === "workshop")
     || (cam.mode === "focus" && cam.focusId === "workshop");
-  world.setVillageHorizon(atMill, dt);
+  world.setVillageHorizon(atMill, replay || snap || reduceMotion.matches ? 10 : dt);
   // A director (used by the promo renderer) may take over the framing; it gets the same smoothing.
   if (cam.director) cam.director(desired, time);
-  const baseRate = cam.directorRate ?? (diveT < 1.6 ? 2.6 : cam.mode === "follow" ? 7 : 3);
-  // The bench handoff eases for about two seconds, both ways. Other stops keep their pace.
-  const handingBench = !cam.director && ((cam.mode === "focus" && cam.focusId === "bench") || benchGaze > 0.03);
-  const rate = handingBench ? 1.35 : baseRate;
-  const k = reduceMotion.matches && !cam.director ? 1 : 1 - Math.exp(-dt * rate);
-  cam.dir.lerp(desired.dir, k).normalize();
+  // Ramp into a new shot, then track its moving target with exponential damping.
+  // Never queue tweens: a second tap can redirect the lens on the next frame.
+  const shot = cam.mode === "focus" ? cam.focusId
+    : cam.mode === "follow" && diveT < .3 ? "hold" : cam.mode;
+  if (shot !== lastShot) { lastShot = shot; cutTime = time; }
+  const instant = !cam.director && (snap || replay || reduceMotion.matches);
+  const onBench = shot === "bench" || benchGaze > .03;
+  const approach = THREE.MathUtils.smoothstep(time - cutTime + dt, 0, onBench ? .48 : .32);
+  const rate = onBench ? 2.15 : cam.mode === "follow" && diveT > 1.55 ? 7 : 4.3;
+  const k = instant ? 1 : 1 - Math.exp(-dt * (cam.director ? cam.directorRate ?? 3 : rate * approach));
+  if (cam.director) {
+    cam.dir.lerp(desired.dir, k).normalize();
+    cam.up.lerp(desired.up, k).normalize();
+  } else turnCamera(cam, desired, k);
   cam.look.lerp(desired.look, k);
-  cam.up.lerp(desired.up, k).normalize();
   cam.view += (desired.view - cam.view) * k;
   camera.position.copy(cam.look).addScaledVector(cam.dir, distanceFor(cam.view));
   // Keep the lens outside the planet while it travels between modes.
@@ -1250,12 +1432,12 @@ function updateCamera(dt, time) {
   camera.lookAt(cam.look);
   applyView(camera, window.innerWidth / window.innerHeight);
   // While a sheet is open, shift the projection so the scene centres in the space above it.
-  const onCover = cam.mode === "intro" || diveT < 0.3;
+  const onCover = cam.mode === "intro" || shot === "hold";
   const targetOffset = onCover ? coverFrame.offset : sheetState ? (inset.bottom - inset.top) / 2 : 0;
-  const shift = reduceMotion.matches ? 1 : 1 - Math.exp(-dt * 6);
+  const shift = instant ? 1 : 1 - Math.exp(-dt * 6);
   cam.offset += (targetOffset - cam.offset) * shift;
   cam.offsetX += ((onCover ? coverFrame.offsetX : inset.right / 2) - cam.offsetX) * shift;
-  world.setNearCull(cam.mode === "focus" ? cam.dir : null, cam.look, cam.focusId === "workshop" ? traveler.group.position : null);
+  world.setNearCull(cam.mode === "focus" && !replay?.wide ? cam.dir : null, cam.look, cam.focusId === "workshop" ? traveler.group.position : null);
   if (Math.abs(cam.offset) > 0.5 || Math.abs(cam.offsetX) > 0.5) {
     const w = window.innerWidth;
     const h = window.innerHeight;
@@ -1330,7 +1512,7 @@ function updatePlayer(dt, time) {
     } else {
       player.standTarget = null;
     }
-  } else if (canMove && autoTarget) {
+  } else if (canMove && autoTarget && time - (cam.dive ?? -10) > .83) {
     const obj = objects[autoTarget];
     const onWalk = autoTarget === "workshop" && walkWaypoints;
     if (onWalk?.length && player.dir.angleTo(onWalk[0]) < 0.028) onWalk.shift();
@@ -1772,12 +1954,13 @@ const focusPoint = new THREE.Vector3();
 let benchGaze = 0;
 let benchGazeAt = performance.now();
 
-function updateBenchGaze() {
+function updateBenchGaze(snap = false) {
   const now = performance.now();
   // Wall time, capped, so a long frame still eases instead of freezing the handoff.
   const dt = Math.min(0.2, Math.max(0, (now - benchGazeAt) / 1000));
   benchGazeAt = now;
   const want = cam.mode === "focus" && cam.focusId === "bench" ? 1 : 0;
+  if (snap || replay || reduceMotion.matches) benchGaze = want;
   benchGaze += (want - benchGaze) * (1 - Math.exp(-Math.max(dt, 0.001) * 1.35));
   if (Math.abs(want - benchGaze) < 0.001) benchGaze = want;
   world.setBenchGaze(benchGaze);
@@ -1785,7 +1968,7 @@ function updateBenchGaze() {
 
 // Keep the tilt-shift band on whatever the camera is about: the traveler, the open object, or the planet.
 function updateFocus() {
-  if (cam.mode === "focus" && objects[cam.focusId]) focusPoint.copy(objects[cam.focusId].dir).multiplyScalar(R + 0.4);
+  if (cam.mode === "focus" && !replay?.wide && objects[cam.focusId]) focusPoint.copy(objects[cam.focusId].dir).multiplyScalar(R + 0.4);
   else if (cam.mode === "follow") focusPoint.copy(traveler.group.position).addScaledVector(player.dir, 0.5);
   else focusPoint.set(0, 0, 0);
   world.setFocus(THREE.MathUtils.clamp(focusPoint.project(camera).y * 0.5 + 0.5, 0.1, 0.9));
@@ -1813,10 +1996,11 @@ function frame() {
   const time = clock.elapsedTime;
   measure(rawDt, time);
   clockNow = time;
+  updateReplay(Math.min(rawDt, .2));
   updateBenchGaze();
   const pageTarget = cam.mode === "intro" || cam.mode === "overview" ? 1 : 0;
   coverPage = reduceMotion.matches ? pageTarget : THREE.MathUtils.damp(coverPage, pageTarget, 3.4, dt);
-  world.setCoverPage(coverPage);
+  world.setCoverPage(replay?.wide ? 1 : coverPage);
   if (cam.mode === "overview") world.frameSky(.5, .5, Math.max(1, innerWidth / innerHeight), Math.max(1, innerHeight / innerWidth));
   world.update(dt, time);
   sound.tick(Number(life.answers.dashboard.play ?? 5) / 10);
@@ -1824,6 +2008,7 @@ function frame() {
   updateCamera(dt, time);
   updateFocus();
   updateSeeThrough();
+  motes.update(time, els.canvas.height);
   world.render(camera, time);
   updateLabels();
   if (!started) {

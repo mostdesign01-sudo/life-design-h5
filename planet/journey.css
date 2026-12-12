@@ -219,3 +219,45 @@ body.has-sheet .hud-top, body.has-sheet .hint { visibility: hidden; }
   .sheet[data-station="vine"] #problemInput { min-height: 64px; }
   .sheet[data-station="vine"] .sheet-story { margin-bottom: 8px; line-height: 1.4; }
 }
+
+/* The WebGL canvas stays live beneath the six-shot replay. */
+.is-replay .sheet, .is-replay .sheet-backdrop,
+.is-finale .hud-top, .is-finale .labels, .is-finale .hint { visibility: hidden; }
+.card-links .btn-text[data-action="replay"] { color: var(--accent-dark); font-weight: 600; }
+.card-links .btn-text[data-action="replay"]::before {
+  content: ""; display: inline-block; margin-right: 6px;
+  border: 5px solid transparent; border-left: 8px solid currentColor; border-right: 0;
+}
+.reel {
+  position: fixed; inset: 0; z-index: 10; color: #fff7de;
+  background: linear-gradient(0deg, #13182ff5, #13182fc9 13%, transparent 37%);
+}
+.reel button {
+  position: absolute; right: 16px; top: calc(max(var(--safe-top), var(--chrome-top)) + 12px);
+  color: #fff8e6; font-weight: 500; background: #16203ac4; box-shadow: none;
+}
+.reel button:focus-visible { outline: 2px solid #ffe1a6; }
+.reel-type { position: absolute; bottom: calc(var(--safe-bottom) + 7%); left: 0; width: 100%; text-align: center; }
+.reel-type span { font: 500 13px var(--font-body); color: #ffe1a6; letter-spacing: .18em; }
+.reel-type p { margin: 11px 0 0; font: 600 clamp(20px, 5.8vw, 34px)/1.36 var(--font-display); letter-spacing: .04em; }
+.reel-fade { position: absolute; inset: 0; background: #151c31; pointer-events: none; }
+.reel-track { position: absolute; bottom: calc(var(--safe-bottom) + 3%); left: 25%; width: 50%; height: 2px; background: #fff2cf4a; }
+.reel-track i { display: block; height: 100%; background: #ffe0a1; transform-origin: left; }
+@media (max-height: 550px) {
+  .reel { background: linear-gradient(0deg, #10152cf7, #10152cd1 19%, transparent 43%); }
+  .reel-type p { font-size: 20px; margin-top: 3px; }
+}
+@media (max-width: 380px) {
+  .card-links { gap: 4px; }
+  .card-links .btn-text { padding-inline: 8px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .is-landing :is(.hud-top, .labels, .route-dock, .hint) { animation: touch-down 1.25s both ease; }
+  @keyframes touch-down { 0%, 58% { opacity: 0; } }
+  .sheet.is-open #sheetBody > .postcard-wrap { animation: receive-card .82s .12s both cubic-bezier(.2,.7,.24,1); }
+  @keyframes receive-card {
+    from { opacity: 0; transform: translateY(24px) rotate(-2deg) scale(.95); }
+    65% { opacity: 1; }
+    to { transform: none; }
+  }
+}

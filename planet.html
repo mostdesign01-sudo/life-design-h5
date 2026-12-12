@@ -543,6 +543,16 @@
     </div>
   </div>
 
+  <section class="reel" id="reel" role="dialog" aria-modal="true" aria-label="重看旅程" hidden>
+    <div class="reel-type" role="status" aria-atomic="true">
+      <span id="reelIndex"></span>
+      <p id="reelCaption"></p>
+    </div>
+    <div class="reel-fade" id="reelFade" aria-hidden="true"></div>
+    <div class="reel-track" aria-hidden="true"><i id="reelProgress"></i></div>
+    <button class="icon-btn" id="reelExit" type="button">结束回放</button>
+  </section>
+
   <div class="loading" id="loading"><div class="loading-body">正在靠近你的星球…<br><a class="fallback-entry" href="./index.html">改用简洁问卷版</a></div></div>
   <script>
     setTimeout(() => {

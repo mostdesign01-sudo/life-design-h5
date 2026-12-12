@@ -1,0 +1,364 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>你的小星球 · 走慢一点</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --paper: #fff3df;
+        --light: #ffdb9d;
+        --line: #e7dfcf38;
+        --serif: "Songti SC", "Noto Serif CJK SC", "STSong", serif;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #141e37;
+        color: var(--paper);
+        font:
+          16px/1.7 system-ui,
+          -apple-system,
+          "PingFang SC",
+          "Microsoft YaHei",
+          sans-serif;
+      }
+      a {
+        color: inherit;
+        text-decoration-thickness: 1px;
+        text-underline-offset: 6px;
+      }
+      a:hover {
+        color: var(--light);
+      }
+      header,
+      main,
+      footer {
+        width: min(1100px, 89%);
+        margin: auto;
+      }
+      header,
+      footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        color: var(--light);
+        letter-spacing: 0.12em;
+        font-size: 14px;
+        padding: 26px 0;
+      }
+      header {
+        border-bottom: 1px solid var(--line);
+      }
+      header a {
+        text-decoration: none;
+      }
+      header a:hover {
+        text-decoration: underline;
+      }
+      h1,
+      h2,
+      h3 {
+        font-family: var(--serif);
+        font-weight: 600;
+        line-height: 1.3;
+        letter-spacing: 0.07em;
+        margin: 0;
+      }
+      h1 {
+        font-size: clamp(42px, 6.3vw, 82px);
+        margin: 19px 0 20px;
+      }
+      h2 {
+        font-size: clamp(26px, 3vw, 42px);
+        margin-bottom: 22px;
+      }
+      section {
+        padding: clamp(38px, 6vw, 78px) 0;
+        border-bottom: 1px solid var(--line);
+      }
+      .cinema {
+        display: grid;
+        grid-template-columns: 1fr 41%;
+        gap: 8%;
+        align-items: center;
+        position: relative;
+        isolation: isolate;
+      }
+      .cinema:before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        background:
+          radial-gradient(closest-side at 74% 48%, #c6795748, transparent),
+          radial-gradient(closest-side at 28% 26%, #43597755, transparent);
+      }
+      .eyebrow {
+        font-size: 14px;
+        color: var(--light);
+        letter-spacing: 0.26em;
+      }
+      p {
+        margin: 0 0 18px;
+      }
+      p.lead {
+        font-family: var(--serif);
+        font-size: clamp(18px, 2vw, 25px);
+        line-height: 1.7;
+      }
+      nav {
+        display: flex;
+        flex-direction: column;
+        margin: 36px 0 16px;
+      }
+      button {
+        cursor: pointer;
+        border: none;
+        border-bottom: 1px solid var(--line);
+        background: transparent;
+        color: #dadfed;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        text-align: left;
+        font: inherit;
+        letter-spacing: 0.06em;
+        padding: 16px 0;
+        transition: 0.22s color;
+      }
+      button[aria-pressed="true"] {
+        color: var(--light);
+        border-color: var(--light);
+      }
+      button[aria-pressed="true"]:before {
+        content: "✦";
+        padding-right: 9px;
+      }
+      button:hover {
+        color: white;
+      }
+      button span {
+        margin-left: auto;
+        font-size: 14px;
+        font-variant-numeric: tabular-nums;
+      }
+      #info {
+        font-size: 15px;
+        color: #c7cce0;
+        min-height: 50px;
+        margin-bottom: 16px;
+      }
+      #save {
+        font-size: 15px;
+        color: var(--light);
+      }
+      video {
+        aspect-ratio: 9/16;
+        display: block;
+        width: 100%;
+        max-width: 390px;
+        max-height: min(81vh, 760px);
+        justify-self: center;
+        background: #10172c;
+        object-fit: contain;
+        border: 1px solid #f6e4c72e;
+        box-shadow: 0 25px 80px #040b2266;
+      }
+      img {
+        width: 100%;
+        display: block;
+      }
+      .gallery {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 14px;
+      }
+      .gallery a:hover img,
+      .covers a:hover img {
+        outline: 2px solid var(--light);
+        outline-offset: 3px;
+      }
+      .covers {
+        display: grid;
+        grid-template-columns: 4fr 3fr 3fr;
+        gap: 16px;
+        margin-bottom: 18px;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10%;
+      }
+      .grid p {
+        margin-bottom: 12px;
+      }
+      audio {
+        display: block;
+        width: 100%;
+        margin: 10px 0 18px;
+      }
+      small {
+        color: #c4ccdd;
+      }
+      footer {
+        font-size: 13px;
+      }
+      :focus-visible {
+        outline: 2px solid var(--light);
+        outline-offset: 5px;
+      }
+      @media (max-width: 720px) {
+        .cinema,
+        .grid {
+          display: flex;
+          flex-direction: column;
+          gap: 30px;
+          align-items: stretch;
+        }
+        header {
+          font-size: 12px;
+          letter-spacing: 0.03em;
+        }
+        h1 {
+          margin: 12px 0;
+        }
+        video {
+          align-self: center;
+          max-height: none;
+          width: min(100%, 360px);
+        }
+        nav {
+          margin: 20px 0 10px;
+          flex-direction: row;
+          justify-content: space-between;
+        }
+        button {
+          font-size: 15px;
+          letter-spacing: 0.01em;
+          padding: 11px 0;
+          gap: 5px;
+        }
+        button[aria-pressed="true"]:before {
+          display: none;
+        }
+        button span {
+          font-size: 11px;
+        }
+        .gallery {
+          grid-template-columns: 1fr 1fr;
+          gap: 8px;
+        }
+        .covers {
+          gap: 8px;
+        }
+        #info {
+          min-height: 0;
+          margin: 15px 0 7px;
+        }
+        footer {
+          font-size: 11px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header><span>✦　星 球 手 记</span><a href="Planet-Evening.html">去星球走走　↗</a></header>
+    <main>
+      <section class="cinema">
+        <div>
+          <span class="eyebrow">黄昏放映室</span>
+          <h1>你的小星球</h1>
+          <p class="lead">今天走慢一点。<br />坡上有张长椅，刚好看得见日落。</p>
+          <nav aria-label="选择影片">
+            <button aria-pressed="true" data-film="30s">玩法片<span>30 秒</span></button>
+            <button aria-pressed="false" data-film="10s">短片<span>10 秒</span></button>
+            <button aria-pressed="false" data-film="Quiet">无字版<span>30 秒</span></button>
+          </nav>
+          <p id="info" aria-live="polite">沿途给四件事打个分，走到第六站，给自己寄一张明信片。</p>
+          <a id="save" href="video/Planet-30s.mp4" download>下载当前影片 ↓</a>
+        </div>
+        <video
+          controls
+          playsinline
+          preload="metadata"
+          aria-label="你的小星球玩法片"
+          poster="art/Planet-9x16.jpg"
+          src="video/Planet-30s.mp4"
+        ></video>
+      </section>
+      <section>
+        <p class="eyebrow">01　/　图文</p>
+        <h2>从泉水，到一张明信片</h2>
+        <p>八张图按阅读顺序排好。点开任意一张，查看原图。</p>
+        <div class="gallery">
+          <a href="art/carousel/01.jpg"><img loading="lazy" src="art/carousel/01.jpg" alt="你的小星球" /></a>
+          <a href="art/carousel/02.jpg"><img loading="lazy" src="art/carousel/02.jpg" alt="健康与泉水" /></a>
+          <a href="art/carousel/03.jpg"><img loading="lazy" src="art/carousel/03.jpg" alt="工作与工坊" /></a>
+          <a href="art/carousel/04.jpg"><img loading="lazy" src="art/carousel/04.jpg" alt="娱乐与晚霞" /></a>
+          <a href="art/carousel/05.jpg"><img loading="lazy" src="art/carousel/05.jpg" alt="爱与双生灯" /></a>
+          <a href="art/carousel/06.jpg"><img loading="lazy" src="art/carousel/06.jpg" alt="困扰与缠绕藤" /></a>
+          <a href="art/carousel/07.jpg"><img loading="lazy" src="art/carousel/07.jpg" alt="给自己的一句话" /></a>
+          <a href="art/carousel/08.jpg"><img loading="lazy" src="art/carousel/08.jpg" alt="示例明信片" /></a>
+        </div>
+      </section>
+      <section>
+        <p class="eyebrow">02　/　封面</p>
+        <h2>留一张长椅给你</h2>
+        <div class="covers">
+          <a href="art/Bench-3x4.jpg"><img loading="lazy" alt="长椅图文封面" src="art/Bench-3x4.jpg" /></a>
+          <a href="art/Bench-9x16.jpg"><img loading="lazy" alt="长椅竖屏封面" src="art/Bench-9x16.jpg" /></a>
+          <a href="art/Planet-9x16.jpg"><img loading="lazy" alt="星球竖屏封面" src="art/Planet-9x16.jpg" /></a>
+        </div>
+        <a href="art/Planet-16x9.jpg"><img loading="lazy" src="art/Planet-16x9.jpg" alt="星球横版主视觉" /></a>
+      </section>
+      <section class="grid">
+        <div>
+          <p class="eyebrow">03　/　原声</p>
+          <h2>走慢一点</h2>
+          <p>琴声、水泡、风车和灯。</p>
+          <audio controls preload="none" src="sound/score.wav" aria-label="三十秒版原声"></audio>
+          <a href="sound/score.wav" download>30 秒原声</a>　<a href="sound/score-short.wav" download>10 秒原声</a>
+        </div>
+        <div>
+          <p class="eyebrow">04　/　分享</p>
+          <h2>最近过得怎么样？</h2>
+          <p>送你一颗可以散步的小星球。沿着小路走三分钟，看看最近的日子，在星球上是什么天气。</p>
+          <a href="copy.txt">小红书文案与画面简介 ↗</a>
+        </div>
+      </section>
+    </main>
+    <footer><span>你的小星球</span><span>黄昏手记　✦　此刻留念</span></footer>
+    <script>
+      const player = document.querySelector("video"),
+        save = document.getElementById("save");
+      const details = {
+        "30s": document.getElementById("info").textContent,
+        "10s": "十秒钟，去山坡看一场日落。",
+        Quiet: "关掉字幕与滑杆，留下风声和亮起的灯。",
+      };
+      const choices = [...document.querySelectorAll("button")];
+      choices.forEach(
+        (button) =>
+          (button.onclick = () => {
+            if (button.getAttribute("aria-pressed") === "true") return;
+            const resume = !player.paused;
+            player.pause();
+            choices.forEach((b) => b.setAttribute("aria-pressed", String(b === button)));
+            const key = button.dataset.film;
+            save.href = player.src = "video/Planet-" + key + ".mp4";
+            player.poster = key === "30s" ? "art/Planet-9x16.jpg" : "art/Bench-9x16.jpg";
+            player.setAttribute("aria-label", "你的小星球" + button.firstChild.textContent);
+            document.getElementById("info").textContent = details[key];
+            player.load();
+            if (resume) player.play().catch(() => {});
+          }),
+      );
+      document.querySelector("audio").addEventListener("play", () => player.pause());
+      player.addEventListener("play", () => document.querySelector("audio").pause());
+    </script>
+  </body>
+</html>
