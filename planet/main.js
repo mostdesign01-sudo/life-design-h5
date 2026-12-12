@@ -9,54 +9,55 @@ import { createSound } from "./sound.js";
 import { turnCamera, createMotes } from "./motion.js";
 import { createTwilight } from "./twilight.js";
 import { createLetter, postSpot } from "./letter.js";
+import { editions, preparePrint } from "./postcard.js";
 import { createActing } from "./acting.js";
 
 const SCORE_SCENES = {
   spring: {
     key: "health",
     kicker: "泉水 · 健康",
-    title: "最近，身体还好吗？",
-    story: "一只萤火虫停在泉边。想想这周的睡眠和精力，拖动滑杆，看看水面。",
+    title: "这周，身体还好吗？",
+    story: "想想这几晚的睡眠，和早晨醒来时的精神。",
     observation: ["泉水有些浑了", "水面泛起涟漪", "泉水清得见底"],
     reactions: [
-      "泉水有点浑了。今晚能不能留半小时，早点躺下休息？",
-      "水面泛起了涟漪。最近做过什么，让身体舒服了一点？",
-      "泉水很清。想想最近哪个小习惯最管用，给它留点时间。"
+      "今晚，能不能给自己留半小时，早点躺下休息？",
+      "最近做了哪件小事，让身体舒服了一点？",
+      "最近哪个小习惯让你精神很好？\n明天也给它留点时间吧。"
     ]
   },
   workshop: {
     key: "work",
     kicker: "工坊 · 工作",
-    title: "工作给你多少满足感？",
-    story: "风从泉边吹到工坊。忙完一天，哪一刻让你觉得这份工作值得？",
+    title: "工作让你有成就感吗？",
+    story: "忙完一天，有哪一刻觉得自己的付出很值得？",
     observation: ["风叶转得有点急", "风叶正迎风转动", "风叶慢了下来"],
     reactions: [
-      "风叶转得很急。如果今天能少扛一件事，你想放下哪一件？",
-      "有些事费力，也有些事值得。最近哪一刻，你还想再来一次？",
-      "烟囱里升起一缕白烟。把最近那件让你有成就感的事记下来吧。"
+      "如果今天能少扛一件事，你想放下哪一件？",
+      "忙完这一周，哪个瞬间值得再来一次？",
+      "想起一件做得很漂亮的事了吗？\n给当时的自己留句夸奖吧。"
     ]
   },
   bench: {
     key: "play",
     kicker: "晚霞长椅 · 娱乐",
     title: "最近，玩得开心吗？",
-    story: "把背包放一旁，坐一会儿。上一次只因为喜欢就去做一件事，是什么时候？",
+    story: "上次只因为喜欢就去做一件事，是什么时候？",
     observation: ["云层遮住了太阳", "阳光透过了云层", "晚霞铺满了天空"],
     reactions: [
-      "天空阴了一点。有没有一件小事，你一直想玩，却总留到下次？",
-      "偶尔能坐下来看一会儿天。下一次，想把这段时间留给什么？",
-      "晚霞铺开了。记住这份快乐，下次忙起来也给它留个位置。"
+      "有没有一件一直想做的趣事，被你留给了「下次」？",
+      "下次再有一小段空闲，你想怎么过？",
+      "把这份快乐记下来吧。\n下次忙起来，也给它留个位置。"
     ]
   },
   lanterns: {
     key: "love",
     kicker: "双生灯 · 爱",
     title: "最近，感觉被爱着吗？",
-    story: "天暗了，萤火虫飞来点灯。想起一个人，你们互相惦记的时刻多吗？",
+    story: "想起一个人，最近有没有彼此惦记的时刻？",
     reactions: [
-      "灯串还有些暗。此刻，你最希望谁能听你说说话？",
-      "灯串亮了几颗。最近，有谁的消息让你笑了一下？",
-      "两盏灯越来越近。最近一次感到被理解，是什么时候？"
+      "此刻，你最希望谁能坐在身旁，听你说说话？",
+      "最近一次看着手机笑起来，是读到了谁的消息？",
+      "想想最近那次被人理解的瞬间。\n对方说了什么，或是做了什么？"
     ]
   }
 };
@@ -459,8 +460,12 @@ els.sheet.querySelector(".sheet-close").addEventListener("click", closeSheet);
 const stationStep = new MutationObserver(() => {
   els.sheet.scrollTop = 0;
   const kicker = els.sheetBody.querySelector(".sheet-kicker");
+  els.sheet.classList.toggle("is-print", !!els.sheetBody.querySelector(".postcard-wrap"));
   const index = QUESTS.findIndex(q => q.id === sheetState?.focusId);
-  if (kicker && index >= 0) kicker.dataset.step = String(index + 1).padStart(2, "0") + " / 06";
+  if (kicker && index >= 0) {
+    kicker.dataset.step = String(index + 1).padStart(2, "0") + " / 06";
+    if (!kicker.querySelector("svg")) kicker.insertAdjacentHTML("afterbegin", stationIcon(sheetState.focusId));
+  }
   if (sheetState && document.activeElement === document.body) els.sheet.focus({ preventScroll: true });
 });
 stationStep.observe(els.sheetBody, { childList: true });
@@ -475,7 +480,7 @@ document.addEventListener("keydown", event => {
     return;
   }
   if (event.key !== "Tab") return;
-  const controls = [...els.sheet.querySelectorAll('button:not([disabled]), a[href], textarea:not([disabled]), input:not([disabled]), #noteBack:not([hidden])')]
+  const controls = [...els.sheet.querySelectorAll('button:not([disabled]), a[href], textarea:not([disabled]), input:not([disabled]), summary, #noteBack:not([hidden])')]
     .filter(el => el.getClientRects().length);
   const first = controls[0];
   const last = controls.at(-1);
@@ -516,10 +521,6 @@ function scoreBand(score) {
   return score <= 3 ? 0 : score <= 6 ? 1 : 2;
 }
 
-function glowIndex(score) {
-  return score * 10;
-}
-
 function openScore(id) {
   const scene = SCORE_SCENES[id];
   const descriptionFor = score => scene.observation?.[scoreBand(score)]
@@ -537,9 +538,8 @@ function openScore(id) {
     <div class="score-row">
       <input type="range" min="0" max="10" step="1" value="${value}" id="scoreInput" aria-label="${scene.title}">
       <span class="score-num" id="scoreNum" aria-hidden="true">${value}</span>
-      <div class="score-scale"><span>0 很低</span><span>10 很高</span></div>
+      <div class="score-scale"><span>0</span><span class="score-observation" id="observation"></span><span>10</span></div>
     </div>
-    <p class="score-observation" id="observation"></p>
     <div class="sheet-actions">
       <button class="btn btn-ghost" type="button" data-action="close">稍后再答</button>
       <button class="btn btn-primary" type="button" data-action="confirm">${visited ? "更新分数" : "记下这一刻"}</button>
@@ -558,11 +558,10 @@ function openScore(id) {
         persist();
         syncWorld();
         celebrate(id, value);
-        const extra = id === "bench" ? `今天的晚霞指数：${glowIndex(value)}%` : "";
         els.sheetBody.innerHTML = `
-          ${postmark(id)}
-          <div class="sheet-kicker">${scene.kicker} · ${value} 分</div>
-          <h2 class="sheet-title" id="sheetTitle">${extra || descriptionFor(value)}</h2>
+          ${postmark(value)}
+          <div class="sheet-kicker">${scene.kicker}</div>
+          <h2 class="sheet-title" id="sheetTitle">${descriptionFor(value)}</h2>
           <p class="reaction">${scene.reactions[scoreBand(value)]}</p>
           <div class="sheet-actions">
             <button class="btn btn-primary" type="button" data-action="next">${nextQuestLabel()}</button>
@@ -612,9 +611,19 @@ function nextQuestLabel() {
 
 // Ink impressions use the same engraved symbols as the four public marks
 // on the postcard. A reaction card is created only after the score is saved.
-function postmark(id) {
+function stationIcon(id) {
   const icon = document.querySelectorAll(".intro-stops svg")[SCORE_IDS.indexOf(id)];
-  return `<span class="ink-stamp" aria-hidden="true">${icon.outerHTML}</span>`;
+  if (icon) return icon.outerHTML;
+  const path = id === "vine"
+    ? "M8 28Q21 21 22 8M17 19C9 20 4 15 4 7Q17 7 17 19ZM20 15Q20 4 29 3Q30 13 20 15ZM14 23Q22 15 29 21Q20 29 14 23Z"
+    : "M3 7H29V25H3ZM3 8L16 18L29 8M4 24L12 15M28 24L20 15";
+  return `<svg viewBox="0 0 32 32" aria-hidden="true"><path d="${path}"/></svg>`;
+}
+
+function postmark(value) {
+  return `<span class="ink-stamp"><span>${value} 分</span>
+    <svg viewBox="0 0 35 19" aria-hidden="true"><path d="M0 3C13 11 19 -3 34 3M0 9C13 17 19 3 34 9M0 15C13 23 19 9 34 15"/></svg>
+  </span>`;
 }
 
 function supportHTML(coach = {}) {
@@ -687,9 +696,9 @@ function openProblem() {
       }
     }
   }, `
-    <div class="sheet-kicker">缠绕藤 · 核心困扰</div>
+    <div class="sheet-kicker">缠绕藤 · 心事</div>
     <h2 class="sheet-title" id="sheetTitle">最近，什么事缠着你？</h2>
-    <p class="sheet-story">灯下的小路被藤蔓缠住了。挑一件放不下的事，写下它发生的那一刻。</p>
+    <p class="sheet-story">挑一件放不下的事，写下它发生的那一刻。</p>
     <textarea aria-describedby="problemWarn" id="problemInput" maxlength="500" aria-label="此刻的困扰" placeholder="比如，明明想早点回家，快下班时却又接下了新任务。">${escapeHTML(existing)}</textarea>
     <p class="sheet-warn" role="alert" id="problemWarn"></p>
     <div class="sheet-actions is-sticky">
@@ -716,22 +725,22 @@ function showProblemResult(requestCoach) {
   `;
   // In that moment the support card stands alone, without the vine's analysis.
   const render = coach => supportFor(coach) ? `
-    <div class="sheet-kicker">缠绕藤 · 核心困扰</div>
+    <div class="sheet-kicker">缠绕藤 · 心事</div>
     <h2 class="sheet-title" id="sheetTitle">先停一下。</h2>
     ${supportFor(coach)}
     ${actionsHTML}
   ` : `
-    <div class="sheet-kicker">缠绕藤 · 核心困扰</div>
-    <h2 class="sheet-title" id="sheetTitle">藤蔓旁，冒出了一点新绿</h2>
-    <p class="reaction">有些条件，这周也许还不会变。有没有一件小事，你现在就能试一试？</p>
+    <div class="sheet-kicker">缠绕藤 · 心事</div>
+    <h2 class="sheet-title" id="sheetTitle">藤蔓旁，长出了新芽</h2>
+    <p class="reaction">有些事还得等一等。\n眼下，你愿意先试哪一小步？</p>
     ${coachHTML(coach)}
     ${!coach || (coach.status === "error" && !coach.exhaustedOn) ? `
-      <div class="coach coach-invite">
-        <p><strong>想让星球根据你的回答追问一句？</strong></p>
-        <p class="coach-hint">点了才会把四项评分和这段困扰发送给 AI。不写姓名等个人信息，也可以直接去下一站。</p>
+      <details class="coach coach-invite" ${coach?.status === "error" ? "open" : ""}>
+        <summary>想再聊一句吗？ <span>AI 追问</span></summary>
+        <p class="coach-hint">点击「帮我理一理」或重试，会把四项评分和这段心事发送给 AI。请勿填写姓名等个人信息。</p>
         ${coach?.status === "error" ? '<p class="coach-hint" role="status">这次没有拿到 AI 反馈，可以重试或继续。</p>' : ""}
         <button class="btn btn-ghost" type="button" data-action="askCoach">${coach?.status === "error" ? "重试 AI 追问" : "帮我理一理"}</button>
-      </div>` : ""}
+      </details>` : ""}
     ${actionsHTML}
   `;
   const actions = {
@@ -817,7 +826,7 @@ function openDiary() {
   openDiary.editing = false;
   const sorted = sortedScores();
   const low = sorted[0];
-  const high = sorted[sorted.length - 1];
+  const tiedLow = low.score === sorted[1].score;
   // When nothing is low there is no red light to name: ask what is worth keeping instead.
   const bright = low.score >= 7;
   openSheet({
@@ -848,7 +857,7 @@ function openDiary() {
         els.sheetBody.innerHTML = `
           <div class="sheet-kicker">星球日记</div>
           <h2 class="sheet-title" id="sheetTitle" role="status">寄给明天的你</h2>
-          <p class="reaction">信封上盖好了邮戳。那句悄悄话，留在背面。</p>
+          <p class="reaction">信封上盖好了邮戳。\n那句悄悄话，留在背面。</p>
           <div class="sheet-actions"><button type="button" class="btn btn-primary" data-action="finish">直接看明信片</button></div>`;
         sheetState.actions.finish = () => { world.setDiaryReady(true,true); delete sheetState.sending; showPostcard(); };
         sound.post();
@@ -856,12 +865,14 @@ function openDiary() {
     }
   }, `
     <div class="sheet-kicker">星球日记</div>
-    <h2 class="sheet-title" id="sheetTitle">${bright ? "最想留住哪一刻？" : `给明天的自己写句话`}</h2>
+    <h2 class="sheet-title" id="sheetTitle">${bright ? "最想留住哪一刻？" : `给明天的自己写封信`}</h2>
     <p class="sheet-story">${bright
-      ? "到了邮筒前，想留住今天的哪一件小事？"
-      : `你给「${low.label}」打了 ${low.score} 分。明天，想为自己做一件什么小事？`}写在背面，分享时只发正面。</p>
-    <textarea aria-describedby="noteWarn" id="noteInput" aria-label="写给自己的星球日记" placeholder="${bright ? `比如，上次让我感到${high.label}很美好的瞬间是……` : "比如，明天吃完晚饭，去河边走十分钟。"}">${escapeHTML(life.answers.dashboard.note || "")}</textarea>
+      ? "写下今天的一件小事，留给明天的自己。"
+      : tiedLow ? "明天，想留一点时间给自己做什么？"
+      : `你给「${low.label}」打了 ${low.score} 分。明天，想为自己做点什么？`}</p>
+    <textarea aria-describedby="noteWarn" id="noteInput" aria-label="写给自己的星球日记" placeholder="${bright ? "比如，傍晚散步时，遇见了一只肯让我摸头的小猫。" : "比如，明天吃完晚饭，去河边走十分钟。"}">${escapeHTML(life.answers.dashboard.note || "")}</textarea>
     <p class="sheet-warn" role="alert" id="noteWarn"></p>
+    <p class="privacy-line">这句话留在背面，分享时只发正面。</p>
     <div class="sheet-actions">
       <button class="btn btn-ghost" type="button" data-action="close">稍后</button>
       <button class="btn btn-primary" type="button" data-action="submit">投进邮筒</button>
@@ -931,9 +942,10 @@ function postcardFile(url) {
 }
 
 function showPostcard() {
-  let url;
+  let url, print;
   try {
-    url = makePostcard();
+    print = capturePostcard();
+    url = print();
   } catch {
     openSheet({ focusId: "sign", actions: { retry: showPostcard } }, `
       <div class="sheet-kicker">星球日记</div>
@@ -945,57 +957,98 @@ function showPostcard() {
       </div>`);
     return;
   }
-  // On a phone the system share sheet is the natural way out (save, WeChat, Xiaohongshu);
-  // elsewhere a plain download. Long-press on the image still works where neither does.
+  // All styles share the same exposure. The visitor can try another layout
+  // without recapturing the world, changing their answers or reading the diary.
   const touch = window.matchMedia?.("(pointer: coarse)").matches;
-  const file = touch ? postcardFile(url) : null;
-  const canShare = Boolean(file && navigator.share && navigator.canShare?.({ files: [file] }));
+  let file = touch ? postcardFile(url) : null;
+  const canShare = Boolean(file && navigator.share && navigator.canShare?.({files:[file]}));
   const note = life.answers.dashboard.note;
-  const canRead = typeof note==="string" && !!note.trim();
-  const frontHelp = `${touch ? "长按可保存。" : ""}只分享正面的风景和分数。`;
+  const canRead = typeof note === "string" && !!note.trim();
+  const styles = Object.entries(editions);
+  let selected = "paper";
+  const frontHelp = () => selected === "view"
+    ? "只保存风景，不含文字和分数。"
+    : (touch ? "长按可保存。" : "") + "只分享正面的风景和分数。";
+  const caption = () => selected === "view"
+    ? "我的小星球，纯风景" : editions[selected] + "明信片，含星球和四项分数";
   const html = `
-    <div class="sheet-kicker">星球日记 · 明信片</div>
-    ${canRead ? '<button type="button" class="sit-link read-note" data-action="read" aria-expanded="false" aria-controls="noteBack">翻面读信</button>' : ""}
-    <h2 class="sheet-title" id="sheetTitle">寄给明天的你</h2>
-    <p class="sheet-story" data-print-help>${frontHelp}</p>
+    <h2 id="sheetTitle" class="postal-heading">寄给明天的你</h2>
     <div class="postcard-wrap">
-      <img src="${url}" alt="星球明信片正面，含地标与四项评分"/>
+      <img src="${url}" alt="${caption()}" width="1080" height="1440">
       <article id="noteBack" hidden tabindex="0" aria-label="写在背面的私人日记">
-        <span class="note-mark" aria-hidden="true">✦</span>
-        <h3>明天的我，</h3><p></p><footer>今天的你</footer>
+        <div class="letterhead"><span>星球邮局</span><i aria-hidden="true">${stationIcon("sign")}</i></div>
+        <h3>明天的我，</h3><p></p><footer>今天的我</footer>
       </article>
     </div>
-    <div class="sheet-actions is-sticky">
+    <div class="card-toolbar">
+      <div class="print-options" role="group" aria-label="明信片版式">
+        ${styles.map(([id, label]) => `
+        <button type="button" data-action="edition" data-paper="${id}" aria-pressed="${selected===id}">${label}</button>`).join("")}
+      </div>
+      ${canRead ? `<button type="button" class="read-note" data-action="read" aria-expanded="false" aria-controls="noteBack">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10V5h5M4 10a8.5 8.5 0 0 1 16 0M20 14v5h-5M20 14a8.5 8.5 0 0 1-16 0"/></svg><span>翻面读信</span>
+      </button>` : ""}
+    </div>
+    <p data-print-help role="status">${frontHelp()}</p>
+    <div class="print-actions">
       ${canShare
-        ? `<button class="btn btn-primary" type="button" data-action="share">分享明信片</button>`
-        : `<a class="btn btn-primary" href="${url}" download="我的小星球.png">保存明信片</a>`}
-      <a class="btn btn-ghost" href="${FULL_URL}">继续问卷</a>
+        ? '<button class="btn btn-primary" type="button" data-action="share">分享明信片</button>'
+        : `<a class="btn btn-primary" href="${url}" download="我的小星球-信纸.png">保存明信片</a>`}
+      <button class="btn btn-ghost" type="button" data-action="replay">
+        <svg viewBox="0 0 14 16" fill="currentColor" aria-hidden="true"><path d="M2 1.6Q1 1 1 2.5V13.5Q1 15 2 14.4L13 8.8Q14.3 8 13 7.2Z"/></svg>重看旅程
+      </button>
     </div>
     <div class="card-links">
-      <button class="btn-text" type="button" data-action="replay">重看旅程</button>
-      <button class="btn-text" type="button" data-action="edit">改写日记</button>
+      <button class="btn-text" type="button" data-action="edit">${canRead?"改写日记":"写封信"}</button>
       <button class="btn-text" type="button" data-action="close">回到星球</button>
+      <a class="btn-text" href="${FULL_URL}">继续问卷</a>
     </div>
   `;
-  // The private face is DOM text only. Never draw it onto a shareable
-  // canvas or keep it mounted while a public replay is playing.
+  // The back is DOM text only. Never paint it onto a shareable image.
   function readSide(back) {
-    const wrap=els.sheetBody.querySelector(".postcard-wrap");
-    const button=els.sheetBody.querySelector(".read-note");
+    const wrap = els.sheetBody.querySelector(".postcard-wrap");
+    const button = els.sheetBody.querySelector(".read-note");
     if (!button || !wrap) return;
-    const paper=wrap.querySelector("article");
+    const paper = wrap.querySelector("article");
     paper.querySelector("p").textContent = back ? note : "";
-    paper.hidden=!back;
+    paper.hidden = !back;
     wrap.classList.toggle("is-letter",back);
     wrap.querySelector("img").setAttribute("aria-hidden",String(back));
     button.setAttribute("aria-expanded",String(back));
-    button.textContent=back ? "翻回正面" : "翻面读信";
+    button.querySelector("span").textContent = back ? "翻回正面" : "翻面读信";
     els.sheetBody.querySelector("[data-print-help]").textContent = back
-      ? "仅在这里读信。下载和分享都只用正面。" : frontHelp;
+      ? "写给自己的话，不会出现在分享图里。" : frontHelp();
     if (back) paper.scrollTop=0;
+  }
+  function choose(key) {
+    if (!Object.hasOwn(editions,key)) return;
+    readSide(false);
+    if (selected === key) return;
+    const data = print(key);
+    const nextFile = canShare ? postcardFile(data) : null;
+    if (canShare && !nextFile) {
+      showToast("暂时无法切换，可以长按当前图片保存。");
+      return;
+    }
+    selected = key;
+    file = nextFile;
+    const root = els.sheetBody;
+    const img = root.querySelector(".postcard-wrap img");
+    img.src = data;
+    img.alt = caption();
+    const link = root.querySelector("[download]");
+    if (link) {
+      link.href = data;
+      link.download = "我的小星球-" + editions[selected] + ".png";
+    }
+    root.querySelectorAll("[data-paper]").forEach(el =>
+      el.setAttribute("aria-pressed",String(el.dataset.paper === selected)));
+    root.querySelector("[data-print-help]").textContent = frontHelp();
+    if (!reduceMotion.matches) img.animate?.([{opacity:.6}, {opacity:1}], {duration:210});
   }
   const actions = {
     read() { readSide(els.sheetBody.querySelector("#noteBack").hidden); },
+    edition(event) { choose(event.target.closest("[data-paper]").dataset.paper); },
     replay() { readSide(false); startReplay(); },
     edit() {
       closeSheet();
@@ -1191,25 +1244,29 @@ function goTo(id) {
 // One phrase per dashboard item for its best and worst state; the postcard title pairs the brightest
 // spot with the one still waiting, so every card reads differently.
 const CARD_PHRASES = {
-  health: ["泉水还有点浑", "泉水很清"],
-  work: ["工坊还在冒烟", "工坊很安静"],
+  health: ["泉水泛着涟漪", "泉水映着云"],
+  work: ["风车转得有些急", "风车慢了下来"],
   play: ["晚霞还在路上", "晚霞铺满了天"],
-  love: ["灯串还没全亮", "灯串亮到了对面"]
+  love: ["灯火还在等你", "灯火连成一串"]
 };
 
 function cardTitle() {
   const sorted = sortedScores();
   const high = sorted[sorted.length - 1];
   const low = sorted[0];
-  if (high.score - low.score < 2) return high.score >= 6 ? ["每一处", "都在好好亮着"] : ["星球在慢慢", "攒着力气"];
+  if (high.score - low.score < 2) return high.score >= 6 ? ["此刻的小星球，", "四处都有光"] : ["我的小星球，", "在慢慢攒力气"];
   if (high.score <= 4) return ["给这颗星球", "一点休息的时间"];
   if (low.score >= 7) return ["小小的星球", "处处都有光"];
   return [`${CARD_PHRASES[high.key][1]}，`, CARD_PHRASES[low.key][0]];
 }
 
 // Render a portrait directly from the user's world. Only the public score fields enter the graphic.
-function makePostcard(linkText = SHARE_HOST) {
-  const W = 1080, H = 1440, margin = 72;
+function makePostcard(linkText = SHARE_HOST, style = "paper") {
+  return capturePostcard(linkText)(style);
+}
+
+function capturePostcard(linkText = SHARE_HOST) {
+  const W = 1080, H = 1440;
   const shotCam = camera.clone();
   shotCam.clearViewOffset();
   shotCam.position.copy(coverDirection).multiplyScalar(distanceFor(15.5 * H / W));
@@ -1236,47 +1293,13 @@ function makePostcard(linkText = SHARE_HOST) {
     quaternion.copy(facing);
     hidden.forEach(m=>m.visible=true);
   }
-  const ctx = card.getContext("2d");
-  const cream = "#fff5df", gold = "#ffe0a4";
-  const font = '"PingFang SC", "Microsoft YaHei", sans-serif';
-  const serif = '"Planet Serif", "Songti SC", "Noto Serif CJK SC", serif';
-  const write = (text, x, y, face, color, tracking = 0, max = W - margin * 2) => {
-    ctx.font = face;
-    ctx.fillStyle = color;
-    if ("letterSpacing" in ctx) ctx.letterSpacing = tracking + "px";
-    ctx.fillText(text, x, y, max);
-  };
-  const date = new Date();
-  const stamp = [date.getFullYear(), date.getMonth()+1, date.getDate()].map(n => String(n).padStart(2, "0")).join(".");
-  const [line1, line2] = cardTitle();
-  write(`星球邮局   /   ${planet.code}`, margin, 96, `500 28px ${font}`, gold, 4, 580);
-  ctx.textAlign = "right";
-  write(stamp, W - margin, 96, `600 28px ${serif}`, gold, 3);
-  ctx.textAlign = "center";
-  write(line1, W/2, 210, `600 72px ${serif}`, cream, 6);
-  write(line2, W/2, 304, `600 72px ${serif}`, cream, 6);
-  // Reuse the four engravings from the cover at print scale.
   const icons = document.querySelectorAll(".intro-stops svg path");
-  dashboardItems.forEach((item, i) => {
-    const x = margin + (i + .5) * (W - margin * 2) / 4;
-    ctx.save();
-    ctx.translate(x - 80, 1158);
-    ctx.scale(1.85, 1.85);
-    ctx.strokeStyle = gold;
-    ctx.lineWidth = 1.65;
-    ctx.lineCap = ctx.lineJoin = "round";
-    ctx.stroke(new Path2D(icons[i].getAttribute("d")));
-    ctx.restore();
-    write(String(life.answers.dashboard[item.key]), x + 32, 1212, `600 72px ${serif}`, cream);
-    write(item.label, x, 1273, `500 34px ${font}`, cream, 5);
+  return preparePrint(card, {
+    title: cardTitle(), code: planet.code, linkText,
+    marks: dashboardItems.map(({key, label}, i) => ({
+      label, score: Number(life.answers.dashboard[key]), icon: icons[i].getAttribute("d")
+    }))
   });
-  ctx.fillStyle = "#ffdfa566";
-  ctx.fillRect(margin, 1325, W - margin * 2, 2);
-  ctx.textAlign = "left";
-  write("寄给明天的你", margin, 1390, `600 32px ${serif}`, gold, 5);
-  ctx.textAlign = "right";
-  write(linkText || "你的小星球  ·  星球邮局", W - margin, 1390, `500 26px ${font}`, cream, linkText ? 0 : 3, 700);
-  return card.toDataURL("image/png");
 }
 
 // Every confirmed answer gets a visible and audible result on its object, and the traveler hops.
@@ -1409,13 +1432,14 @@ els.startBtn.addEventListener("click", () => land(true));
 els.freeExplore.addEventListener("click", () => land(false));
 
 // Measure the space left for both subjects, including the host app and software keyboard.
-const sideSheet = matchMedia("(max-height: 550px) and (min-width: 620px)");
+const sideSheet = matchMedia("(min-width: 900px) and (min-aspect-ratio: 6/5), (max-height: 550px) and (min-width: 620px)");
 function focusInsets() {
   if (replay) return { top: Math.max(12, els.questCard.parentElement.offsetTop), bottom: innerHeight * .21, right: 0 };
   if (!sheetState) return { top: 0, bottom: 0, right: 0 };
   const top = Math.max(12, els.questCard.parentElement.offsetTop);
-  if (sideSheet.matches) return { top, bottom: 0, right: els.sheet.offsetWidth + 12 };
-  return { top, bottom: els.sheet.offsetHeight + (parseFloat(els.sheet.style.bottom) || 0), right: 0 };
+  if (els.sheet.classList.contains("is-print")) return { top, bottom: 0, right: 0 };
+  if (sideSheet.matches) return { top, bottom: 0, right: innerWidth - els.sheet.offsetLeft };
+  return { top, bottom: innerHeight - els.sheet.offsetTop, right: 0 };
 }
 const desired = { dir: new THREE.Vector3(), look: new THREE.Vector3(), up: new THREE.Vector3(), view: 18 };
 // Camera elevation above the ground plane: the classic isometric angle, a little steeper.

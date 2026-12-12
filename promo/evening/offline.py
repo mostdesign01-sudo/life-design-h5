@@ -51,11 +51,13 @@ html = html.replace(
 quiz = (
     P("index.html")
     .read_text()
+    .replace('<html lang="zh-CN">', '<html lang="zh-CN" data-offline>', 1)
     .replace(
         "<head>",
-        "<head><style>#aiButton,#aiConfigButton,#aiReportBox{display:none!important;}</style>",
+        "<head><style>#aiButton,#aiConfigButton,#reportSettings,#aiReportBox{display:none!important;}</style>",
     )
 )
+assert "data-offline>" in quiz
 font = (modules / "@fontsource/noto-serif-sc/LICENSE").read_text()
 three = """Copyright 2010-2023 Three.js Authors
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:

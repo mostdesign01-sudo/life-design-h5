@@ -52,7 +52,7 @@ node --env-file-if-exists=server/.env server/index.js --preview
 
 落地和切换小站时，镜头会跟随旅人转向。确认答案会触发各站的粒子和声音。在明信片下点「重看旅程」可回看六站和全景，约 20 秒，按「结束回放」或 Esc 可提前返回。回放在浏览器本地渲染，只按四项分数选取短句。系统偏好减少动态效果时，使用固定镜位、关闭粒子，并跳过自动拉远。
 
-明信片直接从星球渲染为 1080 × 1440 PNG。卡面显示星球编号、日期、由评分生成的标题、四项评分及地标。困扰、追问和日记原文不印在卡面。只在原有 GitHub Pages 域名下印出页面地址。点「翻面读信」可以在当前设备上读日记。翻回正面、离开卡片或进入回放时，页面会清空背面的文字。保存和分享使用同一张正面 PNG。
+明信片直接从星球渲染为 1080 × 1440 PNG。「信纸」和「星夜」显示星球编号、日期、由评分生成的标题、四项评分及地标。「纯景」只保留风景。切换版式复用同一帧画面，不会重新拍摄或改动进度。困扰、追问和日记原文不印在卡面。只在原有 GitHub Pages 域名下印出页面地址。点「翻面读信」可以在当前设备上读日记。翻回正面、离开卡片或进入回放时，页面会清空背面的文字。保存和分享使用同一张正面 PNG。
 
 [`planet.html`](planet.html) 把问卷的前两步做成了一颗可以走动的 3D 小星球，主角是一个背包旅人，每位访客会分到自己的星球编号（如 LD-2741）：
 
@@ -67,7 +67,7 @@ node --env-file-if-exists=server/.env server/index.js --preview
 
 技术上是纯静态的 Three.js（`vendor/three.module.min.js` 及 `vendor/three-addons/`，r160，MIT），无构建、不依赖 CDN。画面是“温暖写意的自然 + 克制的设计感”：较小的星球半径、金色斜阳与可直视的太阳、草地与小路在 GPU 上随健康度变色、大气边缘、多重采样抗锯齿，再叠加泛光、移轴和调色。曾试过纪念碑谷式的平涂几何风格，最终没有采用。旅人优先加载本地 GLB，失败时使用程序模型。代码在 [`planet/`](planet/)：`geo.js` 共享几何与着色器工具，`sky.js` / `ground.js` / `props.js` 分模块搭场景，`world.js` 组装，`look.js` 负责后期与手绘贴图，`main.js` 管镜头、操作和对话，`state.js` 负责和问卷共用进度。
 
-长椅坐姿和邮筒前的站位由游戏、回放和宣传片共用。安装 `promo/evening/requirements.txt` 中的 Python 依赖和 Chromium 后，在仓库根目录运行 `python tests/planet-seat.py` 和 `python tests/planet-letter.py`，可检查主模型和备用模型的座面、腿部、背包、投信口、回放及卡片导出。已有浏览器可设置 `CHROMIUM_PATH`。
+长椅坐姿和邮筒前的站位由游戏、回放和宣传片共用。安装 `promo/evening/requirements.txt` 中的 Python 依赖和 Chromium 后，在仓库根目录运行 `python tests/planet-seat.py`、`python tests/planet-letter.py` 和 `python tests/planet-cards.py`，可检查主模型和备用模型的座面、腿部、背包、投信口、回放、三种版式的导出及四种屏幕尺寸下的长信阅读。已有浏览器可设置 `CHROMIUM_PATH`。
 
 排版用两种字体：标题、名称和数字用思源宋体子集（`vendor/fonts/`，SIL OFL，约 100KB，只含页面用到的字），正文用系统黑体。改了页面上的中文文案后，用 `scripts/subset-font.py` 重新生成字体子集。完整的视觉、排版、动效和检查流程写在项目 skill [`.claude/skills/planet-design/SKILL.md`](.claude/skills/planet-design/SKILL.md) 里，做新星球时按它来。
 

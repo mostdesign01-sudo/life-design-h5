@@ -16,6 +16,7 @@ ap.add_argument("--proof", action="store_true", help="Prepare the page before fi
 ap.add_argument("--dusk", type=Path, help="Optional 10s recording of the live bench scene")
 ap.add_argument("--dusk-score", type=Path, help="Soundtrack for the live bench recording")
 ap.add_argument("--wallpapers", type=Path, help="Directory with Honey.png, Rose.png, Night.png")
+ap.add_argument("--prints", type=Path, help="Public demo exports from one session: paper.png, night.png, view.png")
 args = ap.parse_args()
 root = args.dest / "Planet-Press"
 files = {
@@ -48,6 +49,17 @@ if args.dusk_score:
     page = page.replace(
         "<!-- dusk-track -->", '<p><a href="sound/dusk.wav" download>下载晚霞原声</a></p>'
     )
+if args.prints:
+    prints = []
+    for stem, label in [("paper", "信纸"), ("night", "星夜"), ("view", "纯景")]:
+        path = f"art/postcards/{stem}.png"
+        files[path] = args.prints / f"{stem}.png"
+        prints.append(f'<a href="{path}" download><img loading="lazy" src="{path}" '
+                      f'width="1080" height="1440" alt="{label}明信片">{label}</a>')
+    page = page.replace("<!-- prints -->",
+        '<section><h2>同一颗星球，三种明信片</h2>'
+        '<p>点击保存 3∶4 原图。「纯景」不带文字和分数，三种版式都不包含日记。</p>'
+        '<div class="covers prints">' + "".join(prints) + "</div></section>")
 if args.wallpapers:
     pictures = []
     for stem, label in [("Honey", "金色云海"), ("Rose", "粉色落日"), ("Night", "流星夜")]:
@@ -56,7 +68,7 @@ if args.wallpapers:
         pictures.append(f'<a href="{path}" download><img loading="lazy" src="{path}" alt="{label}壁纸"></a>')
     page = page.replace(
         "<!-- wallpapers -->",
-        '<section><h2>把晚霞带回去</h2><p>点选壁纸，保存到手机。</p><div class="covers">'
+        '<section><h2>把晚霞带回去</h2><p>点选壁纸，保存到手机。</p><div class="covers prints">'
         + "".join(pictures) + "</div></section>",
     )
 for name, source in files.items():

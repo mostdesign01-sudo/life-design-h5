@@ -6,2004 +6,685 @@
   <meta name="description" content="设计人生蓝图是一个受到 Stanford d.school Life Design 方法与《Designing Your Life》启发的中文互动 H5，帮助你看清现状、重构问题、识别能量线索，并生成可行动的人生原型。">
   <title>设计人生蓝图</title>
   <style>
+    /* A notebook for the second leg of the planet journey. No web fonts
+       or network assets are required by the standalone questionnaire. */
     :root {
       color-scheme: light;
-      --bg: #f5efcf;
-      --paper: #fffdf4;
-      --surface: #fffdf4;
-      --surface-soft: #fff3a8;
-      --ink: #181713;
-      --muted: #626268;
-      --line: #d7cfb1;
-      --sketch: #25231f;
-      --teal: #00a78f;
-      --teal-dark: #08766e;
-      --coral: #ff645d;
-      --amber: #ffd743;
-      --blue: #2477ff;
-      --green: #21b86d;
-      --note-blue: #d9efff;
-      --note-pink: #ffe0e0;
-      --note-green: #dbf7df;
-      --shadow: 8px 8px 0 rgba(24, 23, 19, 0.14), 0 18px 36px rgba(24, 23, 19, 0.08);
-      --radius: 8px;
+      --display: "Iowan Old Style", "Songti SC", STSong, "Noto Serif CJK SC", "Source Han Serif SC", serif;
+      --body: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      --bg: #f3f0e8;
+      --paper: #fffdf7;
+      --ink: #203553;
+      --body-ink: #354254;
+      --muted: #626968;
+      --line: #dddcd3;
+      --hairline: #e8e7de;
+      --green: #306953;
+      --sage: #eaf2e9;
+      --red: #9e4932;
+      --shadow: 0 12px 38px #25313e09, 0 2px 5px #25313e06;
       --safe-top: env(safe-area-inset-top, 0px);
       --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --pad: clamp(24px, 3.55vw, 52px);
     }
-
-    * {
-      box-sizing: border-box;
-    }
-
-    html {
-      min-height: 100%;
-      background: var(--bg);
-    }
-
+    * { box-sizing: border-box; }
+    html { min-height: 100%; background: var(--bg); }
     body {
-      min-height: 100%;
       margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-      font-size: 16px;
-      letter-spacing: 0;
+      color: var(--body-ink);
+      font: 16px/1.7 var(--body);
+      background: radial-gradient(ellipse 90% 500px at 0 0, #e3eae5, transparent),
+                  radial-gradient(ellipse 64% 610px at 100% 0, #f5e6d5, transparent), var(--bg);
+      overflow-wrap: anywhere;
+      -webkit-text-size-adjust: 100%;
+    }
+    h1, h2, h3, p { margin: 0; }
+    h1, h2, h3, .report-title, .ai-report-title {
+      font-family: var(--display);
+      font-weight: 600;
       color: var(--ink);
-      background:
-        linear-gradient(rgba(24, 23, 19, 0.045) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(24, 23, 19, 0.045) 1px, transparent 1px),
-        linear-gradient(135deg, rgba(255, 215, 67, 0.38), transparent 36%),
-        linear-gradient(225deg, rgba(36, 119, 255, 0.14), transparent 42%),
-        var(--bg);
-      background-size: 28px 28px, 28px 28px, 100% 100%, 100% 100%, auto;
+      text-wrap: balance;
+      line-height: 1.45;
     }
-
-    button,
-    input,
-    textarea,
-    select {
-      font: inherit;
-      letter-spacing: 0;
+    p, .choice-desc, .hint, .feedback { text-wrap: pretty; }
+    button, input, textarea { font: inherit; color: inherit; }
+    button, summary, .radio-tile, input[type=range], input[type=radio] { cursor: pointer; touch-action: manipulation; }
+    button { border: 0; background: transparent; }
+    button:disabled, input:disabled { cursor: default; }
+    :focus-visible { outline: 3px solid #416188; outline-offset: 3px; }
+    a { color: var(--green); text-underline-offset: .25em; }
+    strong { font-weight: 600; }
+    .tiny, .empty-state, .hint, .ai-status, .coach-hint, .privacy-line, .method-background {
+      font-size: 13px;
+      color: var(--muted);
+      line-height: 1.65;
     }
-
-    button {
-      border: 0;
-      cursor: pointer;
-    }
-
-    button:disabled {
-      cursor: not-allowed;
-      opacity: 0.48;
-    }
-
     .app {
-      width: min(1180px, calc(100% - 32px));
+      width: min(1190px, calc(100% - 64px));
+      margin: auto;
       min-height: 100vh;
-      margin: 0 auto;
-      padding: calc(18px + var(--safe-top)) 0 calc(28px + var(--safe-bottom));
+      padding: calc(27px + var(--safe-top)) 0 calc(56px + var(--safe-bottom));
     }
-
-    .topbar {
-      display: grid;
-      grid-template-columns: 1fr auto;
-      align-items: center;
-      gap: 16px;
-      min-height: 82px;
-      padding: 10px 0 20px;
-    }
-
-    .brand {
+    .topbar, .brand, .top-actions, .left-actions, .right-actions, .stage-foot, .report-toolbar {
       display: flex;
       align-items: center;
       gap: 12px;
-      min-width: 0;
     }
-
-    .mark {
-      width: 42px;
-      height: 42px;
-      border-radius: 8px;
-      background: var(--amber);
-      border: 2px solid var(--sketch);
-      display: grid;
-      place-items: center;
-      box-shadow: 5px 5px 0 var(--blue);
-      flex: 0 0 auto;
-      transform: rotate(-3deg);
-    }
-
-    .mark svg {
-      width: 27px;
-      height: 27px;
-      stroke: var(--sketch);
-      fill: none;
-      stroke-width: 2.4;
-      stroke-linecap: round;
-      stroke-linejoin: round;
-    }
-
-    h1 {
-      margin: 0;
-      font-size: 24px;
-      line-height: 1.2;
-      font-weight: 820;
-    }
-
-    .subtitle {
-      margin: 4px 0 0;
-      color: var(--muted);
-      font-size: 13px;
-      line-height: 1.4;
-    }
-
-    .top-actions {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-      justify-content: flex-end;
-    }
-
-    .icon-button,
-    .text-button,
-    .primary-button,
-    .secondary-button {
-      min-height: 42px;
-      border-radius: 8px;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      transition: transform 160ms ease, box-shadow 160ms ease, background 160ms ease;
-      user-select: none;
-      white-space: nowrap;
-      font-weight: 760;
-    }
-
-    .icon-button {
-      width: 42px;
-      color: var(--ink);
-      background: var(--paper);
-      border: 2px solid var(--sketch);
-      box-shadow: 3px 3px 0 rgba(24, 23, 19, 0.14);
-    }
-
-    .icon-button svg,
-    .text-button svg,
-    .primary-button svg,
-    .secondary-button svg {
-      width: 18px;
-      height: 18px;
+    .topbar, .stage-foot, .report-toolbar { justify-content: space-between; }
+    .topbar { margin: 0 4px 26px; }
+    .mark { width: 46px; flex-shrink: 0; }
+    .mark svg, button svg {
+      display: block;
+      width: 100%;
       fill: none;
       stroke: currentColor;
-      stroke-width: 2;
       stroke-linecap: round;
       stroke-linejoin: round;
-      flex: 0 0 auto;
     }
-
-    .text-button,
-    .secondary-button {
-      padding: 0 14px;
+    .mark svg { stroke-width: 1.45; color: var(--ink); }
+    h1 { font-size: 24px; letter-spacing: .06em; }
+    .subtitle { font-size: 13px; color: var(--muted); margin-top: 2px; }
+    .icon-button, .text-button, .primary-button, .secondary-button {
+      display: inline-flex;
+      justify-content: center;
+      align-items: center;
+      flex: none;
+      gap: 8px;
+      min-height: 44px;
+      font-size: 15px;
+      font-weight: 550;
+      white-space: nowrap;
+      line-height: 1.3;
       color: var(--ink);
-      background: var(--paper);
-      border: 2px solid var(--sketch);
-      box-shadow: 3px 3px 0 rgba(24, 23, 19, 0.14);
+      border-radius: 10px;
+      padding: 10px 15px;
     }
-
+    button svg { width: 18px; height: 18px; stroke-width: 1.65; flex: none; }
+    .icon-button { width: 44px; padding: 0; }
+    .text-button { border: 1px solid #20355338; }
+    .secondary-button:disabled { color: #8b8f91; }
     .primary-button {
-      padding: 0 18px;
-      color: var(--ink);
-      background: var(--amber);
-      border: 2px solid var(--sketch);
-      box-shadow: 4px 4px 0 var(--blue);
+      min-height: 48px;
+      padding: 12px 24px;
+      color: #fffbef;
+      background: var(--ink);
+      letter-spacing: .025em;
     }
-
-    .primary-button:hover,
-    .secondary-button:hover,
-    .text-button:hover,
-    .icon-button:hover {
-      transform: translate(-1px, -1px);
+    .primary-button:disabled { opacity: .6; }
+    .primary-button svg { color: #f4d49a; }
+    .top-actions { gap: 2px; }
+    .top-actions .text-button { margin-left: 8px; }
+    @media (hover:hover) {
+      :is(.text-button,.icon-button,.secondary-button):enabled:hover { background-color: #2035530c; }
+      .primary-button:enabled:hover { background: #30517c; }
+      .choice-option:enabled:hover, .radio-tile:hover { border-color: var(--green); }
+      .planet-entry:hover { background-color: #2f4968; }
     }
-
-    .primary-button:hover {
-      background: #ffe36d;
-      box-shadow: 5px 5px 0 var(--blue);
-    }
-
     .layout {
       display: grid;
-      grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
-      gap: 18px;
+      grid-template-columns: clamp(268px,25vw,308px) minmax(0,1fr);
+      gap: clamp(22px,3vw,40px);
       align-items: start;
     }
-
-    .rail,
-    .stage {
-      background: var(--paper);
-      border: 2px solid var(--sketch);
-      box-shadow: var(--shadow);
-      border-radius: var(--radius);
-      overflow: hidden;
-    }
-
-    .rail {
-      position: sticky;
-      top: 14px;
-      transform: rotate(-0.35deg);
-    }
-
-    .panel {
-      padding: 18px;
-      border-bottom: 2px solid rgba(24, 23, 19, 0.16);
-    }
-
-    .panel:last-child {
-      border-bottom: 0;
-    }
-
+    /* The margin carries progress. Only the facing page asks for action. */
+    .rail { min-width: 0; padding: 0 5px; }
+    .panel { padding-block: 22px; border-bottom: 1px solid #20355323; }
+    .panel:first-child { padding-top: 15px; }
+    .panel:last-child { border-bottom: none; }
     .panel-title {
-      margin: 0 0 12px;
-      font-size: 14px;
-      color: var(--ink);
-      font-weight: 760;
       display: flex;
-      align-items: center;
+      align-items: baseline;
       justify-content: space-between;
       gap: 8px;
+      font-size: 15px;
+      color: var(--ink);
+      font-weight: 600;
+      letter-spacing: .06em;
+      margin-bottom: 15px;
     }
-
-    .tiny {
-      color: var(--muted);
-      font-size: 12px;
-      line-height: 1.45;
-    }
-
-    .progress-shell {
-      height: 14px;
-      border-radius: 999px;
-      background: #fffaf0;
-      border: 2px solid var(--sketch);
-      overflow: hidden;
-      margin: 10px 0 8px;
-    }
-
-    .progress-bar {
-      width: 0%;
-      height: 100%;
-      border-radius: inherit;
-      background: linear-gradient(90deg, var(--amber), var(--blue), var(--coral), var(--teal));
-      transition: width 280ms ease;
-    }
-
-    .phase-list {
-      display: grid;
-      gap: 10px;
-      margin-top: 14px;
-      position: relative;
-    }
-
+    #stepCounter { color: var(--ink); font: 600 16px/1.3 var(--display); font-variant-numeric: tabular-nums; }
+    .progress-shell, .meter-track { overflow: hidden; height: 4px; border-radius: 3px; background: #20355316; }
+    .progress-bar, .meter-fill { width: 0; height: 100%; border-radius: inherit; background: var(--green); }
+    .phase-list { margin-top: 20px; display: grid; gap: 12px; }
     .phase-item {
-      display: grid;
-      grid-template-columns: 28px 1fr;
-      gap: 9px;
+      position: relative;
+      display: flex;
       align-items: center;
+      gap: 12px;
+      font-size: 14px;
+      line-height: 1.4;
       color: var(--muted);
-      min-height: 34px;
     }
-
     .phase-dot {
       width: 26px;
       height: 26px;
-      border-radius: 50%;
+      flex: none;
       display: grid;
       place-items: center;
-      background: #fffaf0;
-      color: #6d6652;
-      font-size: 12px;
-      font-weight: 760;
-      border: 2px solid var(--sketch);
+      border: 1px solid #20355336;
+      border-radius: 50%;
+      font: 600 13px/1 var(--display);
     }
-
-    .phase-name {
-      font-size: 13px;
-      font-weight: 680;
-      line-height: 1.3;
+    .phase-item.is-done .phase-dot { background: #dae7dd; border-color: transparent; color: var(--green); }
+    .phase-item.is-active { color: var(--ink); font-weight: 600; }
+    .phase-item.is-active .phase-dot { color: var(--paper); background: var(--ink); border-color: transparent; }
+    .phase-item:not(:last-child)::after {
+      position: absolute;
+      content: "";
+      top: 100%;
+      height: 12px;
+      left: 13px;
+      border-left: 1px dashed #20355338;
     }
-
-    .phase-item.is-active {
-      color: var(--ink);
-    }
-
-    .phase-item.is-active .phase-dot {
-      background: var(--amber);
-      color: var(--ink);
-      border-color: var(--sketch);
-      box-shadow: 3px 3px 0 var(--blue);
-    }
-
-    .phase-item.is-done .phase-dot {
-      background: var(--note-green);
-      color: var(--teal-dark);
-      border-color: var(--sketch);
-    }
-
-    .gauge-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 12px;
-    }
-
-    .gauge {
-      display: grid;
-      grid-template-columns: 52px 1fr;
-      gap: 10px;
-      align-items: center;
-      min-height: 58px;
-    }
-
+    .gauge-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px 10px; }
+    .gauge { display: flex; gap: 9px; align-items: center; }
     .gauge-ring {
-      width: 52px;
-      height: 52px;
+      width: 42px;
+      height: 42px;
+      flex: none;
       border-radius: 50%;
       display: grid;
       place-items: center;
-      background: conic-gradient(var(--gauge-color) var(--gauge-value), #eee5c9 0);
-      position: relative;
-      border: 2px solid var(--sketch);
+      background: conic-gradient(var(--gauge-color) var(--gauge-value), #20355316 0);
     }
-
-    .gauge-ring::after {
-      content: "";
-      width: 36px;
-      height: 36px;
-      border-radius: 50%;
-      background: var(--paper);
-      position: absolute;
-      inset: 8px;
-    }
-
     .gauge-score {
-      position: relative;
-      z-index: 1;
-      font-size: 13px;
-      font-weight: 800;
-    }
-
-    .gauge-name {
-      font-size: 13px;
-      font-weight: 740;
-      line-height: 1.2;
-    }
-
-    .gauge-note {
-      color: var(--muted);
-      font-size: 12px;
-      margin-top: 4px;
-      min-height: 16px;
-    }
-
-    .classification {
       display: grid;
-      gap: 10px;
+      place-items: center;
+      height: 35px;
+      width: 35px;
+      border-radius: 50%;
+      color: var(--ink);
+      background: var(--bg);
+      font: 600 17px/1 var(--display);
     }
+    .gauge-name { color: var(--ink); font-weight: 550; font-size: 14px; }
+    .gauge-note, .meter-label, .chip { font-size: 12px; line-height: 1.55; color: var(--muted); }
+    .classification { display: grid; gap: 14px; }
+    .meter-label { display: flex; justify-content: space-between; margin-bottom: 6px; }
+    .meter-fill.gravity { background: #b7674c; }
+    .chip-cloud { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip { color: var(--green); padding: 5px 8px; border-radius: 4px; background: #3069530e; }
 
-    .meter-row {
-      display: grid;
-      gap: 5px;
-    }
-
-    .meter-label {
-      display: flex;
-      justify-content: space-between;
-      gap: 8px;
-      color: var(--muted);
-      font-size: 12px;
-    }
-
-    .meter-track {
-      height: 8px;
-      border-radius: 999px;
-      background: #fffaf0;
-      border: 1px solid rgba(24, 23, 19, 0.22);
-      overflow: hidden;
-    }
-
-    .meter-fill {
-      height: 100%;
-      width: 0%;
-      border-radius: inherit;
-      transition: width 260ms ease;
-    }
-
-    .meter-fill.gravity {
-      background: var(--coral);
-    }
-
-    .meter-fill.designable {
-      background: var(--teal);
-    }
-
-    .chip-cloud {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 7px;
-      min-height: 30px;
-    }
-
-    .chip {
-      max-width: 100%;
-      min-height: 26px;
-      display: inline-flex;
-      align-items: center;
-      padding: 4px 8px;
-      border-radius: 999px;
-      background: var(--note-blue);
-      color: #203b51;
-      border: 1px solid rgba(24, 23, 19, 0.24);
-      font-size: 12px;
-      line-height: 1.2;
-      overflow-wrap: anywhere;
-    }
-
+    /* Page header with a small route drawing beside the running title. */
     .stage {
-      min-height: 720px;
-      display: grid;
-      grid-template-rows: auto 1fr auto;
-      transform: rotate(0.2deg);
+      min-width: 0;
+      border: 1px solid #44391f17;
+      border-radius: 20px;
+      background: var(--paper);
+      box-shadow: var(--shadow);
     }
-
-    .stage-head {
-      padding: 24px 24px 18px;
-      background:
-        linear-gradient(rgba(24, 23, 19, 0.045) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(24, 23, 19, 0.045) 1px, transparent 1px),
-        linear-gradient(115deg, rgba(255, 215, 67, 0.5), rgba(217, 239, 255, 0.82) 52%, rgba(255, 224, 224, 0.74)),
-        var(--surface);
-      background-size: 26px 26px, 26px 26px, auto, auto;
-      border-bottom: 2px solid var(--sketch);
-      position: relative;
-      overflow: hidden;
-    }
-
-    .stage-head::before,
-    .stage-head::after {
-      content: "";
-      position: absolute;
-      border: 2px solid var(--sketch);
-      pointer-events: none;
-    }
-
-    .stage-head::before {
-      width: 102px;
-      height: 52px;
-      top: 18px;
-      right: 28px;
-      background: var(--amber);
-      transform: rotate(4deg);
-      box-shadow: 4px 4px 0 rgba(24, 23, 19, 0.12);
-    }
-
-    .stage-head::after {
-      width: 58px;
-      height: 38px;
-      right: 118px;
-      bottom: 18px;
-      background: var(--note-pink);
-      transform: rotate(-5deg);
-    }
-
+    .stage-head { position: relative; padding: 34px var(--pad) 0; }
     .route-art {
       position: absolute;
-      inset: 0 0 auto auto;
-      width: 310px;
-      height: 142px;
-      opacity: 0.78;
+      top: 16px;
+      right: var(--pad);
+      width: 120px;
       pointer-events: none;
     }
-
-    .route-art path {
-      fill: none;
-      stroke: rgba(24, 23, 19, 0.78);
-      stroke-width: 2.2;
-      stroke-linecap: round;
-      stroke-dasharray: 6 8;
-    }
-
-    .route-art circle {
-      fill: var(--coral);
-      stroke: var(--sketch);
-      stroke-width: 1.5;
-    }
-
-    .stage-kicker {
-      position: relative;
-      z-index: 1;
-      width: fit-content;
-      max-width: 100%;
-      color: #fff;
-      background: var(--blue);
-      border: 2px solid var(--sketch);
-      border-radius: 999px;
-      box-shadow: 3px 3px 0 rgba(24, 23, 19, 0.16);
-      padding: 5px 10px;
+    .route-art path { fill: none; stroke: #b89163; stroke-width: 2.4; stroke-dasharray: 5 9; }
+    .route-art circle { fill: #b95f45; }
+    .stage-kicker, .coach-label, .plan-tag {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--red);
+      letter-spacing: .085em;
       font-size: 13px;
-      font-weight: 760;
-      margin-bottom: 9px;
+      font-weight: 600;
     }
+    .stage-kicker::before { content: ""; width: 19px; border-top: 1.5px solid currentColor; }
+    .question-title { font-size: clamp(26px,2.28vw,32px); margin: 18px 0 12px; letter-spacing: .025em; }
+    .question-title span, .planet-entry strong span { display: inline-block; }
+    .question-copy { line-height: 1.85; color: #4d5863; }
+    .stage-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; padding: 26px var(--pad) 30px; }
+    .stage-foot { margin-inline: var(--pad); padding: 20px 0 24px; border-top: 1px solid var(--line); }
+    #backButton { padding-left: 2px; }
+    .stage-foot .right-actions { margin-left: auto; }
+    #mainButton { min-width: 166px; }
+    #mainButton svg { margin-left: 10px; }
 
-    .question-title {
-      position: relative;
-      z-index: 1;
-      max-width: 720px;
-      margin: 0;
-      font-size: 28px;
-      line-height: 1.25;
-      font-weight: 850;
-      overflow-wrap: anywhere;
-    }
-
-    .question-copy {
-      position: relative;
-      z-index: 1;
-      max-width: 760px;
-      margin: 12px 0 0;
-      color: #3f5056;
-      line-height: 1.72;
-      overflow-wrap: anywhere;
-    }
-
-    .stage-body {
-      padding: 24px;
-      display: grid;
-      gap: 18px;
-      align-content: start;
-      background:
-        linear-gradient(rgba(24, 23, 19, 0.024) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(24, 23, 19, 0.024) 1px, transparent 1px),
-        var(--paper);
-      background-size: 32px 32px, 32px 32px, auto;
-    }
-
-    .opening {
-      padding: 16px;
-      border: 2px dashed rgba(24, 23, 19, 0.45);
-      background: #fff8c9;
-      border-radius: var(--radius);
-      color: #3a321f;
-      line-height: 1.75;
-      overflow-wrap: anywhere;
-    }
-
-    .intro-eyebrow {
-      display: inline-flex;
-      align-items: center;
-      width: fit-content;
-      margin-bottom: 10px;
-      padding: 5px 10px;
-      border: 1px solid rgba(24, 23, 19, 0.2);
-      border-radius: 999px;
-      background: rgba(255, 255, 255, 0.72);
-      color: #1f5c54;
-      font-size: 12px;
-      font-weight: 800;
-      letter-spacing: 0;
-    }
-
-    .intro-lead {
-      margin: 0;
-      color: #2d2c28;
-      font-size: 15px;
-      line-height: 1.82;
-    }
-
-    .method-pill-row {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin-top: 12px;
-    }
-
-    .method-pill-row span {
-      display: inline-flex;
-      align-items: center;
-      min-height: 30px;
-      padding: 5px 10px;
-      border: 1px solid rgba(24, 23, 19, 0.16);
-      border-radius: 999px;
-      background: rgba(255, 255, 255, 0.66);
-      color: #3b3a35;
-      font-size: 12px;
-      font-weight: 700;
-    }
-
+    /* A compact choice of entrances, with the longer notes available in place. */
     .planet-entry {
+      position: relative;
       display: flex;
       align-items: center;
+      gap: 18px;
       justify-content: space-between;
-      gap: 12px;
-      margin-top: 14px;
-      padding: 12px 14px;
-      border-radius: var(--radius);
-      background: linear-gradient(120deg, #3a2a5c, #b5607a 70%, #f0a35e);
-      color: #fff;
       text-decoration: none;
-      font-size: 14px;
-      line-height: 1.5;
+      color: #edf1f8;
+      background-color: var(--ink);
+      background-image: radial-gradient(ellipse 50% 160% at 74% 145%, #ba754ea1, transparent);
+      border-radius: 12px;
+      padding: 20px 24px;
+      line-height: 1.65;
+      font-size: 13px;
     }
-
+    .planet-entry svg { color: #ffe3a8; width: 52px; flex: none; }
+    .planet-entry > span:first-of-type { flex: 1; }
     .planet-entry strong {
       display: block;
-      font-size: 15px;
+      color: var(--paper);
+      margin-bottom: 4px;
+      font: 600 18px/1.5 var(--display);
     }
-
-    .planet-entry span:last-child {
-      flex: none;
-      font-weight: 700;
-    }
-
-    .form-area {
-      display: grid;
-      gap: 16px;
-    }
-
-    .slider-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 14px;
-    }
-
-    .slider-box,
-    .text-box,
-    .choice-box,
-    .odyssey-plan,
-    .column-box {
-      border: 2px solid var(--sketch);
-      background: var(--surface);
-      border-radius: var(--radius);
-      padding: 15px;
-      box-shadow: 4px 4px 0 rgba(24, 23, 19, 0.08);
-    }
-
-    .slider-label,
-    .field-label {
+    .planet-entry > span:last-child { font-weight: 600; font-size: 14px; color: #ffe3a8; }
+    .notes { display: flex; flex-wrap: wrap; gap: 0 24px; margin-top: 4px; }
+    .notes details[open] { width: 100%; }
+    .notes summary {
       display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      margin-bottom: 8px;
-      font-weight: 750;
-      font-size: 14px;
-    }
-
-    .score-pill {
-      min-width: 42px;
-      height: 28px;
-      padding: 0 8px;
-      border-radius: 999px;
-      background: var(--amber);
-      color: var(--ink);
-      border: 2px solid var(--sketch);
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      font-weight: 800;
-      font-size: 13px;
-    }
-
-    input[type="range"] {
-      width: 100%;
-      accent-color: var(--blue);
-    }
-
-    textarea,
-    input[type="text"] {
-      width: 100%;
-      color: var(--ink);
-      background: #fffef9;
-      border: 2px solid rgba(24, 23, 19, 0.42);
-      border-radius: 8px;
-      outline: none;
-      transition: border 150ms ease, box-shadow 150ms ease;
-      overflow-wrap: anywhere;
-    }
-
-    textarea {
-      min-height: 126px;
-      resize: vertical;
-      line-height: 1.65;
-      padding: 12px 13px;
-    }
-
-    input[type="text"] {
-      min-height: 42px;
-      padding: 0 12px;
-    }
-
-    textarea:focus,
-    input[type="text"]:focus {
-      border-color: var(--blue);
-      box-shadow: 0 0 0 3px rgba(36, 119, 255, 0.14), 4px 4px 0 rgba(36, 119, 255, 0.16);
-    }
-
-    .hint {
-      margin-top: 8px;
-      color: var(--muted);
-      font-size: 12px;
-      line-height: 1.5;
-    }
-
-    .choice-list {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 12px;
-    }
-
-    .choice-option {
-      min-height: 86px;
-      padding: 14px;
-      border-radius: 8px;
-      border: 2px solid rgba(24, 23, 19, 0.42);
-      background: #fffef9;
-      text-align: left;
-      color: var(--ink);
-      display: grid;
-      gap: 6px;
-      align-content: start;
-    }
-
-    .choice-option.is-selected {
-      border-color: var(--sketch);
-      box-shadow: 4px 4px 0 var(--blue);
-      background: var(--surface-soft);
-    }
-
-    .choice-title {
-      font-weight: 780;
-      line-height: 1.3;
-    }
-
-    .choice-desc {
-      color: var(--muted);
-      font-size: 12px;
-      line-height: 1.45;
-    }
-
-    .two-columns {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 14px;
-    }
-
-    .odyssey-grid {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 14px;
-    }
-
-    .odyssey-plan {
-      display: grid;
-      gap: 10px;
-      align-content: start;
-    }
-
-    .plan-tag {
       width: fit-content;
       max-width: 100%;
-      padding: 4px 8px;
-      border-radius: 999px;
-      color: var(--ink);
-      background: var(--amber);
-      border: 2px solid var(--sketch);
-      font-size: 12px;
-      font-weight: 760;
+      align-items: center;
+      gap: 8px;
+      padding-block: 10px;
+      min-height: 44px;
+      color: var(--green);
+      font-size: 13px;
+      line-height: 1.5;
+      cursor: pointer;
+      list-style: none;
     }
-
-    .plan-tag.alt {
-      color: #fff;
-      background: var(--blue);
-    }
-
-    .plan-tag.free {
-      background: var(--coral);
-    }
-
-    .pick-row {
+    summary::-webkit-details-marker { display: none; }
+    .notes summary::before { content: "+"; font-size: 18px; line-height: 1; }
+    .notes details[open] summary::before { content: "−"; }
+    .method-background, .privacy-line, .intro-lead { display: block; max-width: 70ch; padding-bottom: 10px; }
+    .intro-lead { font-size: 15px; }
+    .method-pill-row { display: flex; flex-wrap: wrap; color: var(--green); font-size: 13px; gap: 4px 15px; margin-block: 3px 12px; }
+    .method-pill-row span::before { content: "· "; }
+    .form-area, .text-box, .column-box, .odyssey-plan { display: grid; grid-template-columns: minmax(0,1fr); align-content: start; gap: 10px; }
+    .form-area { gap: 24px; }
+    .slider-grid, .choice-list, .two-columns, .odyssey-grid, .pick-row {
       display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 10px;
+      grid-template-columns: repeat(2,minmax(0,1fr));
+      gap: 14px;
     }
+    .slider-box, .odyssey-plan, .choice-option, .radio-tile {
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 16px 18px;
+      background: #fbfaf4;
+    }
+    .slider-label, .field-label { display: flex; align-items: center; justify-content: space-between; font-weight: 600; color: var(--ink); }
+    .slider-label { font-family: var(--display); font-size: 18px; }
+    .score-pill { color: var(--accent); font: 600 32px/1.1 var(--display); font-variant-numeric: tabular-nums; }
+    .score-pill::after { content: " / 10"; font: 400 12px var(--body); color: var(--muted); }
+    input[type=range] { display: block; width: 100%; margin: 0; height: 40px; accent-color: var(--accent); }
+    textarea, input[type=text] {
+      display: block;
+      width: 100%;
+      min-width: 0;
+      border-radius: 10px;
+      border: 1px solid #b8b8ae;
+      background: #fdfcf7;
+      padding: 13px 15px;
+      min-height: 46px;
+      font-size: 16px;
+      line-height: 1.75;
+      overflow-wrap: anywhere;
+      resize: vertical;
+    }
+    input[type=text] { padding-block: 8px; }
+    textarea { min-height: 148px; }
+    textarea::placeholder, input::placeholder { color: #707473; opacity: 1; }
+    textarea:disabled, input[type=text]:disabled { color: #425060; -webkit-text-fill-color: #425060; opacity: 1; background: #f5f3ec; }
+    textarea:focus, input[type=text]:focus {
+      outline: none;
+      background-color: #fffefa;
+      border-color: var(--green);
+      box-shadow: 0 0 0 3px #30695318;
+    }
+    .text-box textarea { min-height: 182px; }
+    #dashboardNote { min-height: 112px; }
+    .choice-option {
+      display: grid;
+      align-content: start;
+      text-align: left;
+      gap: 8px;
+      padding: 22px;
+      background-color: var(--paper);
+    }
+    .choice-option:disabled { cursor: default; }
+    .choice-title { display: flex; align-items: center; gap: 11px; font: 600 19px/1.5 var(--display); color: var(--ink); }
+    .choice-title::before {
+      content: "";
+      width: 18px;
+      height: 18px;
+      box-sizing: border-box;
+      flex: none;
+      border: 1px solid #929c98;
+      border-radius: 50%;
+    }
+    .choice-desc { padding-left: 29px; font-size: 14px; line-height: 1.7; color: #586467; }
+    .choice-option.is-selected, .radio-tile:has(:checked) {
+      border-color: var(--green);
+      background-color: var(--sage);
+    }
+    .choice-option.is-selected .choice-title { color: var(--green); }
+    .choice-option.is-selected .choice-title::before {
+      background: var(--green);
+      border-color: var(--green);
+      box-shadow: inset 0 0 0 4px var(--paper);
+    }
+    .two-columns .column-box .field-label { font-weight: 600; color: var(--green); }
+    .two-columns .column-box:last-child .field-label { color: var(--red); }
+    .odyssey-grid, .pick-row { grid-template-columns: repeat(3,minmax(0,1fr)); }
+    .odyssey-plan { padding: 16px; }
+    .odyssey-plan .field-label { margin-top: 6px; font-size: 14px; }
+    .odyssey-plan textarea { min-height: 150px; padding: 9px; background-color: white; }
+    .plan-tag { color: var(--green); letter-spacing: 0; font: 600 16px/1.55 var(--display); }
+    .plan-tag.alt { color: #456486; }
+    .plan-tag.free { color: var(--red); }
+    .radio-tile { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 9px; min-height: 46px; font-size: 14px; }
+    .radio-tile input { margin: 0; accent-color: var(--green); }
 
-    .radio-tile {
+    .feedback, .warning, .report-view { display: none; }
+    :is(.feedback,.warning,.report-view).is-visible { display: block; }
+    .feedback, .warning, .quote {
+      padding: 16px 19px;
+      border-left: 2px solid var(--green);
+      background: var(--sage);
+      color: #2d4840;
+      line-height: 1.85;
+      border-radius: 0 10px 10px 0;
+    }
+    .warning, .coach-card.is-support { background: #fff1e8; border-color: #b36449; color: #753a29; }
+    .feedback strong, .coach-label { color: var(--green); }
+    .coach-card { margin-top: 18px; padding-top: 14px; border-top: 1px solid #20355322; }
+    .coach-card.is-support { border-left: 2px solid #b36449; padding: 16px; }
+    .coach-card.is-support .coach-label { color: var(--red); }
+    .coach-card p { margin-top: 6px; }
+    .coach-title { font-weight: 600; color: var(--ink); }
+    .coach-reply { margin-top: 18px; display: grid; gap: 7px; font-size: 14px; }
+    .coach-reply textarea { min-height: 92px; }
+    [data-ask-coach] { margin-top: 12px; color: var(--green); border: 1px solid #30695355; background-color: var(--paper); }
+    .report-toolbar {
+      display: block;
+      padding: 28px var(--pad) 20px;
+      border-bottom: 1px solid var(--line);
+    }
+    .report-title { margin-left: -.45em; font-size: 28px; letter-spacing: .05em; }
+    .report-heading { position: relative; }
+    .report-heading .report-title { padding-right: 66px; }
+    #reportSettings summary {
+      position: absolute;
+      top: -3px;
+      right: 0;
       display: flex;
       align-items: center;
       justify-content: center;
       gap: 8px;
       min-height: 44px;
-      padding: 8px;
-      border: 2px solid rgba(24, 23, 19, 0.42);
-      border-radius: 8px;
-      background: #fffef9;
-      font-size: 13px;
-      font-weight: 720;
-      text-align: center;
-      cursor: pointer;
-    }
-
-    .radio-tile input {
-      margin: 0;
-      accent-color: var(--blue);
-    }
-
-    .feedback {
-      display: none;
-      border: 2px solid var(--sketch);
-      background: var(--note-green);
-      border-radius: 8px;
-      padding: 14px 15px;
-      color: #253f3b;
-      line-height: 1.72;
-      box-shadow: 4px 4px 0 rgba(33, 184, 109, 0.18);
-    }
-
-    .feedback.is-visible {
-      display: block;
-    }
-
-    .feedback strong {
-      color: var(--teal-dark);
-    }
-
-    .coach-card {
-      margin-top: 12px;
-      padding: 13px 14px;
-      border: 1px solid rgba(33, 33, 33, 0.12);
-      border-radius: 18px;
-      background: rgba(255, 255, 255, 0.72);
-      color: rgba(33, 33, 33, 0.82);
-      line-height: 1.68;
-    }
-
-    .coach-label {
-      display: inline-flex;
-      width: fit-content;
-      margin-bottom: 8px;
-      padding: 3px 9px;
-      border-radius: 999px;
-      color: #fff;
-      background: var(--ink);
-      font-size: 11px;
-      font-weight: 800;
-    }
-
-    .coach-title {
-      margin: 0 0 6px;
-      color: var(--ink);
-      font-weight: 800;
-    }
-
-    .coach-card p {
-      margin: 6px 0 0;
-    }
-
-    .coach-card.is-loading,
-    .coach-card.is-muted {
-      color: var(--muted);
-      background: rgba(255, 255, 255, 0.52);
-    }
-
-    .coach-card.is-support {
-      border-color: rgba(226, 91, 77, 0.35);
-      background: rgba(255, 246, 242, 0.9);
-    }
-
-    .coach-card.is-support .coach-label {
-      background: #b5473b;
-    }
-
-    .coach-hint {
-      color: var(--muted);
-      font-size: 13px;
-    }
-
-    .coach-reply {
-      display: grid;
-      gap: 6px;
-      margin-top: 12px;
-      padding-top: 12px;
-      border-top: 1px dashed rgba(33, 33, 33, 0.16);
-    }
-
-    .coach-reply label {
-      font-size: 13px;
-      font-weight: 700;
-      color: var(--ink);
-    }
-
-    .coach-reply textarea {
-      width: 100%;
-      min-height: 76px;
-      padding: 9px 11px;
-      border: 1px solid rgba(33, 33, 33, 0.18);
-      border-radius: 12px;
-      font: inherit;
+      min-width: 60px;
       font-size: 14px;
-      line-height: 1.6;
-      resize: vertical;
-      background: #fff;
-    }
-
-    .warning {
-      display: none;
-      border: 2px solid var(--sketch);
-      background: var(--note-pink);
-      border-radius: 8px;
-      padding: 12px 13px;
-      color: #68302b;
-      line-height: 1.55;
-      box-shadow: 4px 4px 0 rgba(255, 100, 93, 0.16);
-    }
-
-    .warning.is-visible {
-      display: block;
-    }
-
-    .stage-foot {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      padding: 18px 24px;
-      border-top: 2px solid var(--sketch);
-      background: #fff8d7;
-    }
-
-    .left-actions,
-    .right-actions {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-
-    .report-view {
-      display: none;
-      padding: 0;
-    }
-
-    .report-view.is-visible {
-      display: block;
-    }
-
-    .report-toolbar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      padding: 18px 24px;
-      border-bottom: 2px solid var(--sketch);
-      background: #fff8d7;
-    }
-
-    .report-title {
-      margin: 0;
-      font-size: 20px;
-      line-height: 1.35;
-      font-weight: 790;
-    }
-
-    .ai-report {
-      margin: 22px 24px 0;
-      padding: 18px;
-      border: 2px solid var(--sketch);
-      border-radius: var(--radius);
-      background: var(--note-blue);
-      box-shadow: 5px 5px 0 rgba(36, 119, 255, 0.16);
-    }
-
-    .ai-report[hidden] {
-      display: none;
-    }
-
-    .ai-report-head {
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 12px;
-      margin-bottom: 10px;
-    }
-
-    .ai-report-title {
-      margin: 0;
-      font-size: 17px;
-      line-height: 1.35;
-      font-weight: 790;
-    }
-
-    .ai-report-body {
-      color: #243238;
-      line-height: 1.82;
-    }
-
-    .ai-report-body h2 {
-      margin: 22px 0 8px;
-      font-size: 18px;
-      line-height: 1.35;
-    }
-
-    .ai-report-body h3 {
-      margin: 18px 0 6px;
-      font-size: 15px;
-      line-height: 1.35;
-    }
-
-    .ai-report-body p {
-      margin: 8px 0;
-    }
-
-    .ai-report-body ul,
-    .ai-report-body ol {
-      padding-left: 1.2em;
-    }
-
-    .ai-status {
       color: var(--muted);
-      font-size: 12px;
-      line-height: 1.5;
+      list-style: none;
     }
-
+    #reportSettings summary::after {
+      content: "";
+      width: 6px;
+      height: 6px;
+      border: solid currentColor;
+      border-width: 0 1.5px 1.5px 0;
+      transform: translateY(-2px) rotate(45deg);
+    }
+    #reportSettings[open] summary { color: var(--green); }
+    #reportSettings[open] summary::after { transform: translateY(2px) rotate(225deg); }
+    .settings-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+    #reportMeta { margin-top: 7px; }
+    .report-toolbar .right-actions { margin-top: 14px; gap: 10px; flex-wrap: wrap; }
+    .report-toolbar button { padding: 8px 15px; font-size: 14px; border: 1px solid var(--line); min-height: 44px; }
+    #returnButton { padding-left: 0; border-color: transparent; margin-right: auto; }
+    .report-toolbar button.primary-button { border-color: transparent; }
+    #aiButton { color: var(--green); background: var(--sage); }
+    #aiButton svg { color: currentColor; }
+    .ai-report, .support-card { padding: 22px; border-radius: 12px; background: #eff2ec; }
+    .ai-report { margin: 24px var(--pad) 0; }
+    .ai-report-title { font-size: 21px; margin-bottom: 7px; }
+    .ai-report-body { overflow-wrap: anywhere; }
     .report-content {
-      padding: 26px 28px 34px;
-      line-height: 1.82;
-      color: #243238;
-      overflow-wrap: anywhere;
-      background:
-        linear-gradient(rgba(24, 23, 19, 0.024) 1px, transparent 1px),
-        var(--paper);
-      background-size: 100% 34px, auto;
+      counter-reset: section;
+      padding: 32px 0 42px;
+      margin: 0 auto;
+      width: min(40em, 100% - var(--pad) * 2);
+      line-height: 1.95;
     }
-
-    .report-content h2 {
-      margin: 28px 0 10px;
-      font-size: 19px;
-      line-height: 1.35;
+    .report-scores {
+      display: grid;
+      grid-template-columns: repeat(2,minmax(0,1fr));
+      gap: 0 14px;
+      margin: 0 0 18px;
+      font-size: 14px;
     }
-
-    .report-content h2:first-child {
-      margin-top: 0;
+    .report-scores > div { padding-block: 7px; border-bottom: 1px solid var(--hairline); }
+    .report-scores small { color: var(--muted); font-size: 12px; white-space: nowrap; }
+    .report-content > h2, .ai-report-body h2 {
+      display: flex;
+      align-items: baseline;
+      gap: 13px;
+      margin: 34px 0 16px;
+      padding-top: 30px;
+      border-top: 1px solid var(--line);
+      font-size: 24px;
     }
-
-    .report-content h3 {
-      margin: 20px 0 8px;
-      font-size: 16px;
-      line-height: 1.35;
+    .report-content > h2:first-child { padding-top: 0; margin-top: 0; border-top: 0; }
+    .report-content > h2::before {
+      counter-increment: section;
+      content: counter(section, decimal-leading-zero);
+      color: var(--red);
+      font-size: 17px;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: .08em;
     }
-
-    .report-content p {
-      margin: 8px 0;
-    }
-
-    .report-content ul,
-    .report-content ol {
-      padding-left: 1.2em;
-    }
-
-    .report-content li {
-      margin: 6px 0;
-    }
-
-    .quote {
-      padding: 13px 14px;
-      border: 2px solid var(--sketch);
-      background: #fff6bb;
-      border-radius: 8px;
-      margin: 14px 0;
-      box-shadow: 4px 4px 0 rgba(255, 215, 67, 0.28);
-    }
-
-    .privacy-line {
-      display: block;
-      margin-top: 10px;
-      color: var(--muted);
-      font-size: 12px;
-      line-height: 1.55;
-    }
-
-    .method-background {
-      display: block;
-      margin-top: 12px;
-      padding-top: 12px;
-      border-top: 2px dashed rgba(24, 23, 19, 0.24);
-      color: #35514d;
-      font-size: 13px;
-      line-height: 1.7;
-    }
-
-    .support-card {
-      margin-top: 26px;
-      padding: 16px;
-      border: 2px solid var(--sketch);
-      border-radius: var(--radius);
-      background: var(--surface-soft);
-      box-shadow: 5px 5px 0 rgba(24, 23, 19, 0.1);
-    }
-
-    .support-card h2 {
-      margin-top: 0;
-    }
-
-    .support-link {
-      color: var(--teal-dark);
-      font-weight: 760;
-      text-decoration: none;
-      border-bottom: 2px solid rgba(8, 118, 110, 0.35);
-    }
-
-    .support-link:hover {
-      color: var(--teal);
-      border-bottom-color: var(--teal);
-    }
-
-    .empty-state {
-      color: var(--muted);
-      font-size: 12px;
-      line-height: 1.5;
-    }
-
+    .report-content h3, .ai-report-body h3 { font-size: 19px; margin: 22px 0 10px; color: var(--green); }
+    :is(.report-content,.ai-report-body) p { margin: 12px 0; }
+    :is(.report-content,.ai-report-body) :is(ul,ol) { padding-left: 1.35em; }
+    :is(.report-content,.ai-report-body) li { margin: 10px 0; }
+    .report-content li::marker { color: var(--red); }
+    .report-content strong, .ai-report-body strong { color: var(--ink); }
+    .quote { margin: 14px 0 20px; font: 500 17px/1.95 var(--display); }
+    .support-card { margin-top: 36px; font-size: 14px; }
+    .support-card h2 { font-size: 18px; }
+    .support-card p:last-child { margin-bottom: 0; }
     .toast {
       position: fixed;
-      left: 50%;
-      bottom: calc(22px + var(--safe-bottom));
-      transform: translateX(-50%) translateY(16px);
-      background: var(--sketch);
-      color: #fff8d7;
-      min-height: 40px;
-      padding: 9px 14px;
-      border-radius: 8px;
-      border: 2px solid var(--paper);
-      opacity: 0;
-      pointer-events: none;
-      transition: opacity 180ms ease, transform 180ms ease;
       z-index: 30;
-      max-width: min(520px, calc(100% - 32px));
-      text-align: center;
-      line-height: 1.45;
-    }
-
-    .toast.is-visible {
-      opacity: 1;
-      transform: translateX(-50%) translateY(0);
-    }
-
-    @media (max-width: 940px) {
-      .app {
-        width: min(100% - 22px, 760px);
-      }
-
-      .topbar {
-        grid-template-columns: 1fr;
-        align-items: start;
-      }
-
-      .top-actions {
-        justify-content: flex-start;
-      }
-
-      .layout {
-        grid-template-columns: 1fr;
-      }
-
-      .stage {
-        order: 1;
-      }
-
-      .rail {
-        position: static;
-        order: 2;
-      }
-
-      .stage {
-        min-height: 680px;
-      }
-
-      .odyssey-grid {
-        grid-template-columns: 1fr;
-      }
-    }
-
-    @media (min-width: 941px) {
-      .stage-head {
-        padding-right: 190px;
-      }
-
-      .question-title {
-        max-width: 650px;
-      }
-
-      .question-copy {
-        max-width: 690px;
-      }
-    }
-
-    @media (max-width: 640px) {
-      .app {
-        width: 100%;
-        padding-left: 10px;
-        padding-right: 10px;
-      }
-
-      .topbar {
-        padding-left: 2px;
-        padding-right: 2px;
-      }
-
-      .brand {
-        align-items: flex-start;
-      }
-
-      .mark {
-        width: 38px;
-        height: 38px;
-      }
-
-      h1 {
-        font-size: 20px;
-      }
-
-      .subtitle {
-        max-width: 310px;
-      }
-
-      .rail,
-      .stage {
-        border-radius: 8px;
-        transform: none;
-      }
-
-      .stage-head,
-      .stage-body,
-      .stage-foot,
-      .report-toolbar,
-      .ai-report,
-      .report-content {
-        padding-left: 16px;
-        padding-right: 16px;
-      }
-
-      .question-title {
-        font-size: 23px;
-      }
-
-      .question-copy {
-        font-size: 15px;
-      }
-
-      .slider-grid,
-      .choice-list,
-      .two-columns,
-      .pick-row {
-        grid-template-columns: 1fr;
-      }
-
-      .stage-foot,
-      .report-toolbar {
-        align-items: stretch;
-        flex-direction: column;
-      }
-
-      .left-actions,
-      .right-actions {
-        width: 100%;
-      }
-
-      .primary-button,
-      .secondary-button,
-      .text-button {
-        flex: 1 1 auto;
-      }
-
-      .route-art {
-        width: 240px;
-        opacity: 0.22;
-      }
-
-      .stage-head::before,
-      .stage-head::after {
-        display: none;
-      }
-    }
-
-    /* Visual direction inspired by designingyour.life: warm editorial, rounded, calm, and bold. */
-    :root {
-      --bg: #fff8f1;
-      --paper: #fffdf8;
-      --surface: #ffffff;
-      --surface-soft: #fff8f1;
-      --ink: #212121;
-      --muted: rgba(33, 33, 33, 0.66);
-      --line: rgba(33, 33, 33, 0.1);
-      --sketch: #212121;
-      --teal: #587c70;
-      --teal-dark: #365b50;
-      --coral: #e88976;
-      --amber: #f2d37d;
-      --blue: #9ec8d9;
-      --green: #7ea178;
-      --note-blue: #eef7fb;
-      --note-pink: #fff1ed;
-      --note-green: #eef6ed;
-      --shadow: 0 24px 80px rgba(33, 33, 33, 0.08);
-      --radius: 32px;
-    }
-
-    html {
-      background: var(--bg);
-    }
-
-    body {
-      font-family: "Helvetica Neue", Arial, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-      font-weight: 400;
-      color: var(--ink);
-      background:
-        radial-gradient(circle at 18% 12%, rgba(158, 200, 217, 0.22), transparent 28%),
-        radial-gradient(circle at 88% 18%, rgba(232, 137, 118, 0.16), transparent 26%),
-        radial-gradient(circle at 50% 100%, rgba(242, 211, 125, 0.18), transparent 34%),
-        linear-gradient(135deg, rgba(33, 33, 33, 0.025) 0 1px, transparent 1px 6px),
-        var(--bg);
-      background-size: auto, auto, auto, 8px 8px, auto;
-    }
-
-    .app {
-      width: min(1184px, calc(100% - 48px));
-      padding-top: calc(24px + var(--safe-top));
-    }
-
-    .topbar {
-      min-height: 80px;
-      margin-bottom: 22px;
-      padding: 18px 28px;
-      background: rgba(255, 255, 255, 0.84);
-      border: 1px solid rgba(255, 255, 255, 0.74);
-      border-radius: 999px;
-      box-shadow: 0 20px 60px rgba(33, 33, 33, 0.08);
-      backdrop-filter: blur(18px);
-    }
-
-    .brand {
-      gap: 14px;
-    }
-
-    .mark {
-      width: 48px;
-      height: 48px;
+      bottom: calc(24px + var(--safe-bottom));
+      left: 50%;
+      transform: translate(-50%, 14px);
+      width: max-content;
+      max-width: min(520px, 100% - 36px);
       background: var(--ink);
-      border: 0;
-      border-radius: 50%;
-      box-shadow: none;
-      transform: none;
-    }
-
-    .mark svg {
-      width: 28px;
-      height: 28px;
-      stroke: #fff8f1;
-      stroke-width: 2.3;
-    }
-
-    h1 {
-      font-size: 25px;
-      font-weight: 760;
-      letter-spacing: -0.01em;
-    }
-
-    .subtitle,
-    .tiny,
-    .hint,
-    .choice-desc,
-    .empty-state,
-    .ai-status {
-      color: var(--muted);
-    }
-
-    .icon-button,
-    .text-button,
-    .primary-button,
-    .secondary-button {
-      border-radius: 999px;
-      border: 0;
-      box-shadow: none;
-      font-weight: 700;
-    }
-
-    .icon-button,
-    .text-button,
-    .secondary-button {
-      color: var(--ink);
-      background: rgba(255, 255, 255, 0.72);
-      border: 1px solid rgba(33, 33, 33, 0.1);
-    }
-
-    .primary-button {
-      color: #fff;
-      background: var(--ink);
-      border: 0;
-      box-shadow: none;
-    }
-
-    .primary-button:hover,
-    .secondary-button:hover,
-    .text-button:hover,
-    .icon-button:hover {
-      transform: translateY(-1px);
-    }
-
-    .primary-button:hover {
-      background: #111;
-      box-shadow: none;
-    }
-
-    .layout {
-      grid-template-columns: minmax(260px, 332px) minmax(0, 1fr);
-      gap: 24px;
-    }
-
-    .rail,
-    .stage {
-      background: rgba(255, 255, 255, 0.78);
-      border: 1px solid rgba(255, 255, 255, 0.78);
-      border-radius: var(--radius);
       box-shadow: var(--shadow);
-      transform: none;
-      backdrop-filter: blur(14px);
-    }
-
-    .rail {
-      top: 24px;
-    }
-
-    .panel {
-      border-bottom: 1px solid var(--line);
-    }
-
-    .panel-title,
-    .phase-name,
-    .gauge-name,
-    .slider-label,
-    .field-label,
-    .choice-title {
-      font-weight: 760;
-    }
-
-    .progress-shell {
-      height: 8px;
-      background: rgba(33, 33, 33, 0.08);
-      border: 0;
-    }
-
-    .progress-bar {
-      background: var(--ink);
-    }
-
-    .phase-dot,
-    .gauge-ring,
-    .score-pill {
-      border: 0;
-      box-shadow: none;
-    }
-
-    .phase-dot {
-      background: rgba(33, 33, 33, 0.08);
-      color: rgba(33, 33, 33, 0.6);
-    }
-
-    .phase-item.is-active .phase-dot {
-      color: #fff;
-      background: var(--ink);
-      box-shadow: none;
-    }
-
-    .phase-item.is-done .phase-dot {
-      background: var(--note-green);
-      color: var(--teal-dark);
-    }
-
-    .gauge-ring {
-      background: conic-gradient(var(--gauge-color) var(--gauge-value), rgba(33, 33, 33, 0.08) 0);
-    }
-
-    .meter-track {
-      height: 6px;
-      background: rgba(33, 33, 33, 0.08);
-      border: 0;
-    }
-
-    .chip {
-      background: rgba(255, 255, 255, 0.74);
-      border: 1px solid var(--line);
-      color: rgba(33, 33, 33, 0.75);
-    }
-
-    .stage {
-      min-height: 720px;
-    }
-
-    .stage-head {
-      padding: 58px 56px 44px;
-      background:
-        radial-gradient(circle at 14% 16%, rgba(158, 200, 217, 0.22), transparent 26%),
-        radial-gradient(circle at 86% 20%, rgba(232, 137, 118, 0.16), transparent 24%),
-        var(--surface-soft);
-      border-bottom: 1px solid var(--line);
-    }
-
-    .stage-head::before,
-    .stage-head::after {
-      display: block;
-      content: "";
-      position: absolute;
-      z-index: 0;
-      border: 0;
-      border-radius: 18px;
+      color: var(--paper);
+      font-size: 14px;
+      line-height: 1.6;
+      text-align: center;
+      padding: 11px 17px;
+      border-radius: 8px;
       pointer-events: none;
-      box-shadow: 0 18px 36px rgba(33, 33, 33, 0.14);
-      background-size: cover;
+      opacity: 0;
     }
+    .toast.is-visible { opacity: 1; transform: translate(-50%, 0); }
 
-    .stage-head::before {
-      width: 118px;
-      height: 88px;
-      top: 34px;
-      right: 42px;
-      transform: rotate(9deg);
-      background:
-        linear-gradient(135deg, rgba(255, 255, 255, 0.2), transparent 42%),
-        linear-gradient(145deg, #b8d2cf 0%, #f6d9bb 48%, #597c86 100%);
+    @media (prefers-reduced-motion: no-preference) {
+      button, .planet-entry { transition: background-color .18s, border-color .18s; }
+      .progress-bar, .meter-fill { transition: width .32s ease-out; }
+      .toast { transition: opacity .18s, transform .18s ease-out; }
+      .feedback.is-visible { animation: reply .3s ease-out; }
+      @keyframes reply { from { opacity: 0; transform: translateY(4px); } }
     }
-
-    .stage-head::after {
-      width: 86px;
-      height: 108px;
-      right: 158px;
-      bottom: 22px;
-      transform: rotate(-10deg);
-      background:
-        linear-gradient(135deg, rgba(255, 255, 255, 0.22), transparent 38%),
-        linear-gradient(155deg, #f0b8a8 0%, #f7ecd9 44%, #8aa4b3 100%);
+    @media (min-width: 941px) and (min-height: 1000px) {
+      .rail { position: sticky; top: 20px; }
     }
-
-    .route-art {
-      width: 270px;
-      opacity: 0.4;
+    @media (max-width: 1119px) {
+      .odyssey-grid { grid-template-columns: 1fr; }
+      .odyssey-plan textarea { min-height: 110px; }
+      .odyssey-plan .plan-tag { font-size: 19px; }
     }
-
-    .route-art path {
-      stroke: var(--ink);
-      stroke-width: 2;
-      stroke-dasharray: none;
-    }
-
-    .route-art circle {
-      display: none;
-    }
-
-    .stage-kicker {
-      color: var(--ink);
-      background: rgba(255, 255, 255, 0.72);
-      border: 1px solid var(--line);
-      border-radius: 999px;
-      box-shadow: none;
-      padding: 8px 14px;
-    }
-
-    .question-title {
-      max-width: 700px;
-      font-size: 46px;
-      line-height: 1.06;
-      font-weight: 760;
-      letter-spacing: -0.02em;
-    }
-
-    .question-copy {
-      max-width: 690px;
-      margin-top: 20px;
-      color: rgba(33, 33, 33, 0.72);
-      font-size: 17px;
-      line-height: 1.75;
-    }
-
-    .stage-body,
-    .report-content {
-      background: rgba(255, 255, 255, 0.66);
-      background-image: none;
-    }
-
-    .opening,
-    .slider-box,
-    .text-box,
-    .choice-box,
-    .odyssey-plan,
-    .column-box,
-    .feedback,
-    .warning,
-    .quote,
-    .support-card,
-    .ai-report {
-      border: 1px solid var(--line);
-      border-radius: 28px;
-      box-shadow: none;
-    }
-
-    .opening {
-      background: rgba(255, 255, 255, 0.76);
-      color: rgba(33, 33, 33, 0.78);
-    }
-
-    .slider-box,
-    .text-box,
-    .choice-box,
-    .odyssey-plan,
-    .column-box {
-      background: #fff;
-    }
-
-    textarea,
-    input[type="text"] {
-      background: #fff;
-      border: 1px solid rgba(33, 33, 33, 0.12);
-      border-radius: 18px;
-    }
-
-    textarea:focus,
-    input[type="text"]:focus {
-      border-color: rgba(33, 33, 33, 0.28);
-      box-shadow: 0 0 0 4px rgba(33, 33, 33, 0.06);
-    }
-
-    input[type="range"],
-    .radio-tile input {
-      accent-color: var(--ink);
-    }
-
-    .score-pill {
-      color: #fff;
-      background: var(--ink);
-    }
-
-    .choice-option,
-    .radio-tile {
-      background: rgba(255, 255, 255, 0.78);
-      border: 1px solid var(--line);
-      border-radius: 22px;
-    }
-
-    .choice-option.is-selected {
-      background: var(--surface-soft);
-      border-color: rgba(33, 33, 33, 0.28);
-      box-shadow: inset 0 0 0 1px rgba(33, 33, 33, 0.1);
-    }
-
-    .plan-tag {
-      color: var(--ink);
-      background: var(--surface-soft);
-      border: 1px solid var(--line);
-      border-radius: 999px;
-    }
-
-    .plan-tag.alt,
-    .plan-tag.free {
-      color: var(--ink);
-      background: var(--surface-soft);
-    }
-
-    .feedback {
-      background: var(--note-green);
-    }
-
-    .warning {
-      background: var(--note-pink);
-    }
-
-    .stage-foot,
-    .report-toolbar {
-      background: rgba(255, 255, 255, 0.76);
-      border-color: var(--line);
-    }
-
-    .report-title,
-    .ai-report-title,
-    .report-content h2,
-    .report-content h3,
-    .ai-report-body h2,
-    .ai-report-body h3 {
-      color: var(--ink);
-      font-weight: 760;
-      letter-spacing: -0.01em;
-    }
-
-    .ai-report {
-      background: var(--note-blue);
-    }
-
-    .quote,
-    .support-card {
-      background: var(--surface-soft);
-    }
-
-    .support-link {
-      color: var(--ink);
-      border-bottom-color: rgba(33, 33, 33, 0.28);
-    }
-
-    .toast {
-      color: #fff;
-      background: var(--ink);
-      border: 0;
-      border-radius: 999px;
-    }
-
-    @media (min-width: 941px) {
-      .stage-head {
-        padding-right: 230px;
-      }
-
-      .question-title {
-        max-width: 660px;
-      }
-    }
-
     @media (max-width: 940px) {
-      .app {
-        width: min(100% - 28px, 760px);
-      }
-
-      .topbar {
-        border-radius: 32px;
-      }
-
-      .stage-head {
-        padding: 42px 32px 34px;
-      }
-
-      .question-title {
-        font-size: 38px;
-      }
-    }
-
-    @media (max-width: 640px) {
-      .app {
-        width: 100%;
-      }
-
-      .topbar {
-        margin: 0 4px 14px;
-        padding: 18px;
-        border-radius: 28px;
-      }
-
-      .mark {
-        width: 42px;
-        height: 42px;
-      }
-
-      h1 {
-        font-size: 22px;
-      }
-
-      .rail,
-      .stage {
-        border-radius: 28px;
-      }
-
-      .stage-head {
-        padding: 32px 18px 28px;
-      }
-
-      .question-title {
-        font-size: 34px;
-      }
-
-      .question-copy {
-        font-size: 15px;
-      }
-
-      .route-art,
-      .stage-head::before,
-      .stage-head::after {
-        display: none;
-      }
-
-      .opening,
-      .slider-box,
-      .text-box,
-      .choice-box,
-      .odyssey-plan,
-      .column-box,
-      .feedback,
-      .warning,
-      .quote,
-      .support-card,
-      .ai-report {
-        border-radius: 22px;
-      }
-    }
-
-    @media (max-width: 940px) {
-      .layout {
-        grid-template-columns: 1fr;
-        gap: 18px;
-      }
-
-      .stage {
-        order: 1;
-        min-height: 0;
-      }
-
-      .rail {
-        position: static;
-        order: 2;
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        transform: none;
-      }
-
-      .rail .panel {
-        border-bottom: 1px solid var(--line);
-        min-width: 0;
-      }
-
-      .rail .panel:nth-child(odd) {
-        border-right: 1px solid var(--line);
-      }
-    }
-
-    @media (max-width: 640px) {
-      .app {
-        width: 100%;
-        padding: calc(14px + var(--safe-top)) 10px calc(22px + var(--safe-bottom));
-      }
-
-      .topbar {
-        grid-template-columns: 1fr;
-        gap: 14px;
-        margin: 0 0 14px;
-        padding: 16px;
-      }
-
-      .brand {
-        align-items: flex-start;
-      }
-
-      .subtitle {
-        max-width: 100%;
-        font-size: 13px;
-      }
-
-      .top-actions {
-        display: grid;
-        grid-template-columns: 44px 44px minmax(0, 1fr);
-        width: 100%;
-      }
-
-      .top-actions .text-button {
-        width: 100%;
-      }
-
-      .layout {
-        gap: 14px;
-      }
-
-      .stage-head {
-        padding: 30px 18px 26px;
-      }
-
-      .question-title {
-        font-size: 30px;
-        line-height: 1.1;
-      }
-
-      .stage-body,
-      .stage-foot,
-      .report-toolbar,
-      .ai-report,
-      .report-content {
-        padding-left: 16px;
-        padding-right: 16px;
-      }
-
-      .intro-lead {
-        font-size: 14px;
-        line-height: 1.78;
-      }
-
-      .method-pill-row span {
-        min-height: 28px;
-        font-size: 11px;
-      }
-
-      .slider-grid,
-      .choice-list,
-      .two-columns,
-      .pick-row,
-      .odyssey-grid {
-        grid-template-columns: 1fr;
-      }
-
-      .stage-foot,
-      .report-toolbar {
-        align-items: stretch;
-        flex-direction: column;
-      }
-
-      .left-actions,
-      .right-actions {
-        width: 100%;
-      }
-
-      .stage-foot .left-actions,
-      .stage-foot .right-actions,
-      .report-toolbar .right-actions {
-        display: grid;
-        grid-template-columns: 1fr;
-      }
-
-      .report-toolbar .right-actions {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-      }
-
-      .report-toolbar .right-actions #returnButton,
-      .report-toolbar .right-actions #aiButton,
-      .report-toolbar .right-actions #downloadButton {
+      .app { width: min(760px, 100% - 40px); padding-top: calc(18px + var(--safe-top)); }
+      .topbar { margin: 0 2px 18px; }
+      .layout { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
+      .rail { display: contents; }
+      .stage { grid-column: 1 / -1; order: 1; }
+      .panel { margin-inline: 5px; padding-block: 14px; order: 2; }
+      .panel:first-child {
+        order: 0;
         grid-column: 1 / -1;
+        display: grid;
+        grid-template-columns: 1fr auto;
+        align-items: center;
+        gap: 8px 12px;
+        padding: 0;
+        border-bottom: 0;
       }
-
-      .primary-button,
-      .secondary-button,
-      .text-button {
-        width: 100%;
-        min-width: 0;
-        min-height: 44px;
-        padding-left: 12px;
-        padding-right: 12px;
-      }
-
-      .rail {
-        grid-template-columns: minmax(0, 1fr);
-      }
-
-      .rail .panel:nth-child(odd) {
-        border-right: 0;
-      }
-
-      .phase-list {
-        display: flex;
-        gap: 8px;
-        max-width: 100%;
-        min-width: 0;
-        overflow-x: auto;
-        padding-bottom: 2px;
-        scrollbar-width: none;
-      }
-
-      .phase-list::-webkit-scrollbar {
-        display: none;
-      }
-
-      .phase-item {
-        min-width: 118px;
-        grid-template-columns: 26px minmax(0, 1fr);
-      }
+      .panel:first-child .panel-title { display: contents; }
+      .panel:first-child .panel-title > span:first-child { display: none; }
+      #stepCounter { grid-row: 1; grid-column: 2; font-size: 14px; }
+      .progress-shell { grid-column: 1; grid-row: 1; }
+      .phase-list { grid-column: 1 / -1; grid-row: 2; margin: 0; grid-template-columns: repeat(5,auto); gap: 0; justify-content: space-between; }
+      .phase-item { font-size: 12px; gap: 4px; }
+      .phase-item:not(:last-child)::after { display: none; }
+      .phase-dot { width: 20px; height: 20px; font-size: 11px; }
+      .phase-item.is-active { color: var(--green); }
+      .phase-item.is-done { color: var(--green); }
+      .rail > .panel:last-child { grid-column: 1 / -1; }
+      .stage-head { padding-top: 27px; }
+      .route-art { top: 10px; width: 114px; }
+      .question-title { font-size: 26px; }
     }
-
-    @media (max-width: 360px) {
-      h1 {
-        font-size: 20px;
-      }
-
-      .question-title {
-        font-size: 28px;
-      }
-
-      .top-actions {
-        grid-template-columns: 42px 42px minmax(0, 1fr);
-      }
+    @media (max-width: 650px) {
+      :root { --pad: clamp(17px, 5.5vw, 28px); }
+      .app { width: calc(100% - 24px); padding-top: calc(12px + var(--safe-top)); }
+      .topbar { margin: 0 4px 10px; gap: 2px; }
+      .brand { gap: 7px; }
+      .mark { width: 32px; }
+      h1 { font-size: 19px; letter-spacing: .035em; }
+      .subtitle { display: none; }
+      .top-actions { gap: 0; }
+      .text-button { font-size: 13px; }
+      .top-actions .text-button { margin-left: 2px; padding-inline: 10px; min-height: 42px; border: 0; background-color: #2035530a; }
+      .top-actions .text-button svg { display: none; }
+      .layout { gap: 13px; }
+      .panel { grid-column: 1 / -1; }
+      .panel:first-child { gap: 6px 10px; margin-inline: 6px; }
+      .phase-dot { display: none; }
+      .phase-item { font-size: clamp(11px,3vw,13px); }
+      .phase-item.is-active { color: var(--ink); }
+      .stage { border-radius: 16px; }
+      .stage-head { padding-top: 22px; }
+      .stage-kicker { font-size: 12px; gap: 8px; letter-spacing: .05em; }
+      .route-art { top: 11px; width: 76px; }
+      .question-title { font-size: clamp(20px,5.7vw,23px); letter-spacing: .01em; margin-block: 14px 10px; line-height: 1.48; }
+      .question-copy { font-size: 15px; line-height: 1.77; }
+      .stage-body { gap: 18px; padding-block: 20px 23px; }
+      .planet-entry { padding: 15px 16px; gap: 10px; display: grid; grid-template-columns: 1fr auto; }
+      .planet-entry svg { width: 36px; grid-area: 1 / 2; }
+      .planet-entry > span:first-of-type { grid-area: 1 / 1 / 3 / 2; }
+      .planet-entry > span:last-child { grid-area: 2 / 2; font-size: 12px; }
+      .planet-entry strong { font-size: 16px; text-wrap: balance; }
+      .notes { gap: 0 16px; }
+      .notes summary { font-size: 12px; gap: 4px; }
+      .slider-grid, .choice-list { gap: 10px; }
+      .slider-box { padding: 12px; }
+      .slider-label { font-size: 16px; }
+      .score-pill { font-size: 26px; }
+      .score-pill::after { content: none; }
+      .slider-box .hint { font-size: 12px; }
+      .choice-list, .two-columns { grid-template-columns: minmax(0,1fr); }
+      .choice-option { gap: 5px; padding: 15px; }
+      .choice-title { font-size: 18px; gap: 10px; }
+      .choice-desc { font-size: 14px; padding-left: 28px; }
+      .pick-row { gap: 6px; }
+      .radio-tile { gap: 4px; font-size: 13px; padding: 6px 4px; }
+      .text-box textarea { min-height: 166px; }
+      .feedback, .warning, .quote { padding: 13px 14px; }
+      .feedback { font-size: 15px; }
+      .stage-foot { padding-block: 16px 19px; gap: 6px; }
+      .stage-foot .right-actions { gap: 6px; }
+      .stage-foot button { padding-inline: 11px; font-size: 14px; }
+      #mainButton { min-width: min(156px,45vw); }
+      #mainButton svg { margin-left: 3px; }
+      .report-title { font-size: 23px; }
+      .report-toolbar { padding-block: 22px 20px; }
+      .report-toolbar .right-actions { gap: 6px; }
+      .report-toolbar button { padding: 8px clamp(6px, 2.25vw, 13px); gap: 4px; font-size: 13px; }
+      #returnButton { padding-right: 2px; }
+      #aiButton svg, #copyButton svg { display: none; }
+      #reportSettings summary { top: -6px; font-size: 13px; }
+      .report-content { padding-block: 24px; font-size: 15px; }
+      .report-content > h2, .ai-report-body h2 { font-size: 21px; margin: 26px 0 12px; padding-top: 23px; }
+      .report-content h3, .ai-report-body h3 { font-size: 17px; }
+      .quote { font-size: 16px; }
+      .ai-report, .support-card { padding: 16px; }
+    }
+    @media (max-width: 379px) {
+      #downloadButton svg { display: none; }
+      .report-scores small { display: block; }
+    }
+    @media (max-width: 359px) {
+      .app { width: calc(100% - 18px); }
+      .top-actions .icon-button { width: 40px; }
+      .mark { width: 25px; }
+      h1 { font-size: 17px; }
+      .slider-box { padding: 10px; }
+      .question-title { font-size: 21px; }
+      .report-toolbar button svg { display: none; }
+      .report-toolbar button { font-size: 12px; padding-inline: 7px; }
+      .radio-tile { font-size: 12px; }
+    }
+    @media (max-width: 400px) and (max-height: 680px) {
+      .app { padding-top: calc(4px + var(--safe-top)); }
+      .topbar { margin-bottom: 2px; }
+      .panel:first-child { row-gap: 3px; }
+      .layout { gap: 9px; }
+      .stage-head { padding-top: 15px; }
+      .route-art { top: 4px; }
+      .question-title { margin-block: 8px; line-height: 1.4; }
+      .question-copy { font-size: 14px; line-height: 1.65; }
+      .stage-body { gap: 12px; padding-block: 14px; }
+      .choice-option { padding: 10px 9px; gap: 3px; }
+      .choice-title { font-size: 16px; gap: 6px; }
+      .choice-title::before { width: 16px; height: 16px; }
+      .choice-desc { padding-left: 22px; font-size: 13px; line-height: 1.6; }
+      .text-box textarea { min-height: 128px; }
+      .stage-foot { padding-block: 12px; }
+      .stage-foot button { min-height: 44px; padding-block: 6px; }
+    }
+    @media (max-height: 600px) and (max-width: 400px), (orientation: landscape) and (max-height: 500px) {
+      .planet-entry { display: flex; padding: 10px 12px; gap: 7px; }
+      .planet-entry svg { width: 28px; }
+      .planet-entry strong { font-size: 15px; margin: 0; }
+      .planet-entry .planet-note, .planet-entry strong span:first-child { display: none; }
+      .planet-entry > span:last-child { flex: none; font-size: 12px; }
+    }
+    @media (orientation: landscape) and (max-height: 500px) {
+      .app { padding-top: calc(3px + var(--safe-top)); }
+      .topbar { margin-bottom: 3px; }
+      .subtitle { display: none; }
+      .mark { width: 32px; }
+      h1 { font-size: 19px; }
+      .layout { row-gap: 8px; }
+      .panel:first-child { row-gap: 4px; }
+      .stage-head { padding-top: 12px; }
+      .stage-kicker { font-size: 12px; }
+      .question-title { margin: 6px 0; font-size: 21px; }
+      .question-copy { line-height: 1.65; font-size: 14px; }
+      .route-art { top: 0; width: 74px; }
+      .stage-body { padding-block: 10px; gap: 10px; }
+      .choice-option { padding: 8px 12px; gap: 3px; }
+      .choice-title { font-size: 17px; }
+      .choice-desc { font-size: 13px; line-height: 1.45; }
+      .stage-foot, .report-toolbar { padding-block: 8px; }
+      .stage-foot button { min-height: 44px; padding-block: 6px; }
+    }
+    @media print {
+      body, .app, .stage { background: white; color: #151515; box-shadow: none; border: 0; margin: 0; width: 100%; padding: 0; }
+      .rail, .top-actions, .stage-foot, .report-toolbar .right-actions, #reportSettings, .toast { display: none; }
+      .layout { display: block; }
+      .report-content { width: 100%; }
+      .report-content h2, .report-content h3 { break-after: avoid; }
+      .quote { break-inside: avoid; }
     }
   </style>
 </head>
@@ -2012,7 +693,9 @@
     <header class="topbar">
       <div class="brand">
         <div class="mark" aria-hidden="true">
-          <svg viewBox="0 0 32 32">
+          <svg viewBox="-5 -5 42 42">
+            <circle cx="16" cy="16" r="19" stroke="#203553" stroke-width="1.1"></circle>
+            <circle cx="5" cy="22" r="2.7" fill="#9e4932" stroke="none"></circle>
             <path d="M5 22c6-12 11-14 22-15"></path>
             <path d="M9 23c4 3 9 4 14 2"></path>
             <path d="M19 7l8 0l0 8"></path>
@@ -2095,8 +778,8 @@
           <div class="stage-body">
             <div class="opening" id="openingNote"></div>
             <div class="form-area" id="formArea"></div>
-            <div class="warning" id="warningBox"></div>
-            <div class="feedback" id="feedbackBox"></div>
+            <div class="warning" id="warningBox" role="alert"></div>
+            <div class="feedback" id="feedbackBox" aria-live="polite"></div>
           </div>
           <div class="stage-foot">
             <div class="left-actions">
@@ -2119,8 +802,20 @@
 
         <div class="report-view" id="reportView">
           <div class="report-toolbar">
-            <div>
+            <div class="report-heading">
               <p class="report-title">《设计人生蓝图》</p>
+              <details id="reportSettings">
+                <summary>设置</summary>
+                <div class="settings-actions">
+                  <button class="secondary-button" id="aiConfigButton" type="button">
+                    <svg viewBox="0 0 24 24"><path d="M12 15.5a3.5 3.5 0 1 0 0-7a3.5 3.5 0 0 0 0 7Z"></path><path d="M19.4 15a1.8 1.8 0 0 0 .36 1.98l.04.04a2.1 2.1 0 1 1-2.98 2.98l-.04-.04a1.8 1.8 0 0 0-1.98-.36a1.8 1.8 0 0 0-1.1 1.66V21.4a2.1 2.1 0 1 1-4.2 0v-.06A1.8 1.8 0 0 0 8.4 19.7a1.8 1.8 0 0 0-1.98.36l-.04.04a2.1 2.1 0 1 1-2.98-2.98l.04-.04A1.8 1.8 0 0 0 3.8 15.1a1.8 1.8 0 0 0-1.66-1.1H2.1a2.1 2.1 0 1 1 0-4.2h.06A1.8 1.8 0 0 0 3.8 8.7a1.8 1.8 0 0 0-.36-1.98l-.04-.04a2.1 2.1 0 1 1 2.98-2.98l.04.04A1.8 1.8 0 0 0 8.4 4.1a1.8 1.8 0 0 0 1.1-1.66V2.4a2.1 2.1 0 1 1 4.2 0v.06a1.8 1.8 0 0 0 1.1 1.66a1.8 1.8 0 0 0 1.98-.36l.04-.04a2.1 2.1 0 1 1 2.98 2.98l-.04.04a1.8 1.8 0 0 0-.36 1.98a1.8 1.8 0 0 0 1.66 1.1h.06a2.1 2.1 0 1 1 0 4.2h-.06A1.8 1.8 0 0 0 19.4 15Z"></path></svg>
+                    AI 接口
+                  </button>
+                  <button class="secondary-button" id="redeemButton" type="button">
+                    激活码
+                  </button>
+                </div>
+              </details>
               <div class="tiny" id="reportMeta">基于当前回答生成，可继续回到问答修订。</div>
             </div>
             <div class="right-actions">
@@ -2131,13 +826,6 @@
               <button class="secondary-button" id="copyButton" type="button">
                 <svg viewBox="0 0 24 24"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-2"></path><path d="M12 2H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"></path><path d="M12 2v6h6"></path></svg>
                 复制
-              </button>
-              <button class="secondary-button" id="aiConfigButton" type="button">
-                <svg viewBox="0 0 24 24"><path d="M12 15.5a3.5 3.5 0 1 0 0-7a3.5 3.5 0 0 0 0 7Z"></path><path d="M19.4 15a1.8 1.8 0 0 0 .36 1.98l.04.04a2.1 2.1 0 1 1-2.98 2.98l-.04-.04a1.8 1.8 0 0 0-1.98-.36a1.8 1.8 0 0 0-1.1 1.66V21.4a2.1 2.1 0 1 1-4.2 0v-.06A1.8 1.8 0 0 0 8.4 19.7a1.8 1.8 0 0 0-1.98.36l-.04.04a2.1 2.1 0 1 1-2.98-2.98l.04-.04A1.8 1.8 0 0 0 3.8 15.1a1.8 1.8 0 0 0-1.66-1.1H2.1a2.1 2.1 0 1 1 0-4.2h.06A1.8 1.8 0 0 0 3.8 8.7a1.8 1.8 0 0 0-.36-1.98l-.04-.04a2.1 2.1 0 1 1 2.98-2.98l.04.04A1.8 1.8 0 0 0 8.4 4.1a1.8 1.8 0 0 0 1.1-1.66V2.4a2.1 2.1 0 1 1 4.2 0v.06a1.8 1.8 0 0 0 1.1 1.66a1.8 1.8 0 0 0 1.98-.36l.04-.04a2.1 2.1 0 1 1 2.98 2.98l-.04.04a1.8 1.8 0 0 0-.36 1.98a1.8 1.8 0 0 0 1.66 1.1h.06a2.1 2.1 0 1 1 0 4.2h-.06A1.8 1.8 0 0 0 19.4 15Z"></path></svg>
-                AI 接口
-              </button>
-              <button class="secondary-button" id="redeemButton" type="button">
-                激活码
               </button>
               <button class="primary-button" id="aiButton" type="button">
                 AI 深度蓝图
@@ -2168,6 +856,7 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script>
+    const OFFLINE = document.documentElement.hasAttribute("data-offline");
     const STORAGE_KEY = "lifeDesignH5StateV1";
     const AI_ENDPOINT_STORAGE_KEY = "lifeDesignAiEndpointV1";
     const DEFAULT_AI_ENDPOINT = globalThis.location?.origin === "http://127.0.0.1:8787"
@@ -2190,10 +879,10 @@
     ];
 
     const dashboardItems = [
-      { key: "health", label: "健康", color: "#14877e", detail: "身体、情绪、心理" },
-      { key: "work", label: "工作", color: "#3476d9", detail: "投入、价值、回报" },
-      { key: "play", label: "娱乐", color: "#d89822", detail: "纯粹为了快乐" },
-      { key: "love", label: "爱", color: "#e25b4d", detail: "双向连接" }
+      { key: "health", label: "健康", color: "#287365", detail: "身体、情绪、心理" },
+      { key: "work", label: "工作", color: "#40658e", detail: "投入、价值、回报" },
+      { key: "play", label: "娱乐", color: "#986021", detail: "纯粹为了快乐" },
+      { key: "love", label: "爱", color: "#a74f42", detail: "双向连接" }
     ];
 
     const steps = [
@@ -2201,8 +890,8 @@
         id: "dashboard",
         phase: "here",
         kicker: "第一阶段：你在这里",
-        title: "先看四个仪表盘：健康、工作、娱乐、爱，各给自己打几分？",
-        copy: "0 到 10 分，0 是很糟，10 是很充盈。健康包含身体、情绪和心理；娱乐是纯粹为了快乐；爱是你和他人之间双向流动的连接。最后写一句：哪一项已经亮红灯，为什么。",
+        title: ["先看四个仪表盘：", "健康、工作、", "娱乐、爱，", "各给自己打几分？"],
+        copy: "0 分代表很糟，10 分代表很充盈。健康包括身体和心情。娱乐是纯粹为了开心，爱包括关心别人和被人惦记。",
         type: "dashboard",
         required: true
       },
@@ -2210,7 +899,7 @@
         id: "coreProblem",
         phase: "here",
         kicker: "第一阶段：你在这里",
-        title: "现在最让你焦虑、最想解决的那个人生问题是什么？",
+        title: ["现在最让你焦虑、", "最想解决的", "那个人生问题是什么？"],
         copy: "先不要急着把它说漂亮。请尽量具体：它发生在哪个场景里，影响了你什么，你已经为它耗掉了多少力气。",
         type: "textarea",
         placeholder: "比如：我明明想换一种工作方式，但一直卡在收入、安全感、家人期待和自我怀疑之间……",
@@ -2220,7 +909,7 @@
         id: "reverseConsent",
         phase: "here",
         kicker: "第一阶段：你在这里",
-        title: "你愿意做一段短短的反向推演吗？",
+        title: ["你愿意做一段", "短短的反向推演吗？"],
         copy: "这一步不是吓自己，而是看清维持现状的真实代价。如果你今天状态不适合，我们直接跳过，先把注意力放回能让你回血的东西。",
         type: "choice",
         choices: [
@@ -2233,7 +922,7 @@
         id: "reverseTuesday",
         phase: "here",
         kicker: "第一阶段：你在这里",
-        title: "如果未来五年什么都不变，一个普通周二会怎么过？",
+        title: ["如果未来五年", "什么都不变，", "一个普通周二", "会怎么过？"],
         copy: "从早上醒来到晚上十点，写身体是什么感觉，身边有谁，心里在想什么。写完之后，再补一句：这幅画面里，最不能再继续被你忽略的是什么。",
         type: "textarea",
         placeholder: "五年后的一个周二，我醒来时……",
@@ -2244,7 +933,7 @@
         id: "workview",
         phase: "compass",
         kicker: "第二阶段：你的指南针",
-        title: "工作对你到底意味着什么？",
+        title: ["工作对你", "到底意味着什么？"],
         copy: "先不谈具体职位。你为什么工作？工作和金钱、他人、世界分别是什么关系？什么样的工作会让你觉得自己不是只在消耗生命？",
         type: "textarea",
         placeholder: "对我来说，工作意味着……我需要钱是因为……我希望工作和别人/世界的关系是……",
@@ -2254,7 +943,7 @@
         id: "lifeview",
         phase: "compass",
         kicker: "第二阶段：你的指南针",
-        title: "你觉得人生的意义或目的是什么？",
+        title: ["你觉得人生的意义", "或目的是什么？"],
         copy: "你和家人、亲密关系、更大的世界怎么连接？到很久以后，什么东西会让你觉得这一生没有白活？",
         type: "textarea",
         placeholder: "如果这一生没有白活，可能是因为……",
@@ -2264,7 +953,7 @@
         id: "flow",
         phase: "wayfinding",
         kicker: "第三阶段：寻路",
-        title: "回忆几个你完全投入、忘记时间、做完很满足的时刻。",
+        title: ["回忆几个", "你完全投入、", "忘记时间、", "做完很满足的时刻。"],
         copy: "请写具体事件：当时在做什么、和谁、在什么环境里。激情不用先出现，心流会更诚实地泄露线索。",
         type: "textarea",
         placeholder: "最近一次我忘记时间，是在……那时我正在……身边有……",
@@ -2274,7 +963,7 @@
         id: "energy",
         phase: "wayfinding",
         kicker: "第三阶段：寻路",
-        title: "哪些事让你回血，哪些事把你抽干？",
+        title: ["哪些事让你回血，", "哪些事把你抽干？"],
         copy: "注意把“擅长”和“热爱”拆开。有些事你做得很好，但做完人会变灰；有些事很累，却让你更像自己。",
         type: "twoColumn",
         columns: [
@@ -2287,7 +976,7 @@
         id: "anchor",
         phase: "odyssey",
         kicker: "第四阶段：摆脱困境",
-        title: "有没有一个你死守很久、其实早就行不通的方案或执念？",
+        title: ["有没有一个", "你死守很久、", "其实早就行不通的", "方案或执念？"],
         copy: "它可能是一份工作、一种证明自己的方式、一个必须被认可的身份。请写：你为什么不肯放手，以及这个执念背后真正想要的东西。",
         type: "textarea",
         placeholder: "我一直不肯放手的是……因为它代表……但它背后我真正想要的可能是……",
@@ -2297,7 +986,7 @@
         id: "odyssey",
         phase: "odyssey",
         kicker: "第四阶段：奥德赛计划",
-        title: "写出三个完全不同、但你都真心愿意的五年人生版本。",
+        title: ["写出三个", "完全不同、", "但你都真心愿意的", "五年人生版本。"],
         copy: "第一个是你已经在走或盘算很久的路；第二个是假如第一条突然消失，你会去做什么；第三个是假如不用考虑钱，也不用在乎别人怎么看，你想过的生活。三个都要是 A 计划，不是备胎。",
         type: "odyssey",
         required: true
@@ -2451,7 +1140,8 @@
       els.questionView.style.display = "block";
       els.reportView.classList.remove("is-visible");
       els.phaseKicker.textContent = step.kicker;
-      els.questionTitle.textContent = step.title;
+      // Keep each phrase together when a Chinese heading wraps on narrow screens.
+      els.questionTitle.innerHTML = step.title.map(phrase => `<span>${escapeHTML(phrase)}</span>`).join("");
       els.questionCopy.textContent = step.copy;
       els.warningBox.classList.remove("is-visible");
       els.warningBox.textContent = "";
@@ -2459,22 +1149,36 @@
       if (step.id === "dashboard") {
         els.openingNote.style.display = "block";
         els.openingNote.innerHTML = `
-          <div class="intro-eyebrow">源自 Stanford d.school 的 Life Design 方法</div>
-          <p class="intro-lead"><strong>设计人生蓝图</strong> 是一个把《Designing Your Life》中的人生设计框架，转化成中文互动问答与 AI 深度分析的 H5 工具。它不做性格测评，也不替你决定人生，而是带你像设计师一样看清现状、重构问题、识别能量线索，并用低成本原型去验证真正适合自己的下一步。</p>
           <a class="planet-entry" href="./planet.html">
-            <span><strong>换个方式：去你的小星球走一圈</strong>用泉水、工坊、晚霞和双生灯，回答前两步。进度和这里共用。</span>
+            <svg aria-hidden="true" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.5">
+              <circle cx="31" cy="33" r="17.5"></circle>
+              <path d="M14 35C6 41 3 46 5 49C10 56 65 26 58 18C56 16 52 16 46 17"></path>
+              <path d="M15 3Q16 9 22 10Q16 11 15 17Q14 11 8 10Q14 9 15 3M50 41Q51 48 58 49Q51 50 50 57Q49 50 42 49Q49 48 50 41" fill="currentColor" stroke="none"></path>
+              <circle cx="34" cy="9" r="1.3" fill="currentColor" stroke="none"></circle>
+            </svg>
+            <span><strong><span>换个方式：</span><span>去你的小星球走一圈</span></strong><span class="planet-note">用泉水、工坊、晚霞和双生灯，回答前两步。进度和这里共用。</span></span>
             <span>进入 3D →</span>
           </a>
-          <div class="method-pill-row" aria-label="方法关键词">
-            <span>四个仪表盘</span>
-            <span>重力问题识别</span>
-            <span>工作观与人生观</span>
-            <span>心流与能量地图</span>
-            <span>三套奥德赛计划</span>
-            <span>低成本原型行动</span>
+          <div class="notes">
+            <details>
+              <summary>方法背景 · 约 25 到 40 分钟</summary>
+              <div class="intro-eyebrow">源自 Stanford d.school 的 Life Design 方法</div>
+              <p class="intro-lead"><strong>设计人生蓝图</strong> 是一个把《Designing Your Life》中的人生设计框架，转化成中文互动问答与 AI 深度分析的 H5 工具。它不做性格测评，也不替你决定人生，而是带你像设计师一样看清现状、重构问题、识别能量线索，并用低成本原型去验证真正适合自己的下一步。</p>
+              <div class="method-pill-row" aria-label="方法关键词">
+                <span>四个仪表盘</span>
+                <span>重力问题识别</span>
+                <span>工作观与人生观</span>
+                <span>心流与能量地图</span>
+                <span>三套奥德赛计划</span>
+                <span>低成本原型行动</span>
+              </div>
+              <span class="method-background"><strong>方法背景：</strong>这套工具受到 Bill Burnett 和 Dave Evans 合著的 <em>Designing Your Life: How to Build a Well-Lived, Joyful Life</em> 启发。两位作者把设计思维带入人生选择，强调人生不是一道需要算出唯一标准答案的工程题，而是一件可以反复试做、快速反馈、持续迭代的作品。接下来大概需要 25 到 40 分钟，我们会先看清你现在真实所在的位置，再分清重力问题和可设计的问题，最后生成三个五年版本和本周就能开始的原型行动。本页面是个人学习与实践项目，不代表作者、出版社或 Stanford d.school 官方出品。</span>
+            </details>
+            <details>
+              <summary>记录与隐私</summary>
+              <span class="privacy-line">回答自动保存在当前浏览器中。右上角的重新开始可以清空记录。${OFFLINE ? "离线版不发送回答。" : "点击「帮我理一理」会把相关回答发送给 AI。选择「AI 深度蓝图」并确认后，会发送问卷和追问回复。仪表盘备注不会发送给 AI。"}复制或下载的蓝图包含你的留言。</span>
+            </details>
           </div>
-          <span class="method-background"><strong>方法背景：</strong>这套工具受到 Bill Burnett 和 Dave Evans 合著的 <em>Designing Your Life: How to Build a Well-Lived, Joyful Life</em> 启发。两位作者把设计思维带入人生选择，强调人生不是一道需要算出唯一标准答案的工程题，而是一件可以反复试做、快速反馈、持续迭代的作品。接下来大概需要 25 到 40 分钟，我们会先看清你现在真实所在的位置，再分清重力问题和可设计的问题，最后生成三个五年版本和本周就能开始的原型行动。本页面是个人学习与实践项目，不代表作者、出版社或 Stanford d.school 官方出品。</span>
-          <span class="privacy-line">记录说明：你的回答会自动保存在当前浏览器本机，用来刷新后继续填写；不会上传到 GitHub。点击“帮我理一理”后，AI 才会收到相关回答并生成追问。点击“AI 深度蓝图”并确认后，会发送问卷和追问回复。仪表盘备注只保存在本机。点击右上角重新开始按钮即可清空本机记录。</span>
         `.trim();
       } else {
         els.openingNote.style.display = "none";
@@ -2500,7 +1204,7 @@
       els.phaseList.innerHTML = phases.map((phase, index) => {
         const phaseSteps = list.filter(step => step.phase === phase.key);
         const done = phaseSteps.length > 0 && phaseSteps.every(step => isCompleted(step.id));
-        const active = phase.key === current.phase || (phase.key === "blueprint" && allRequiredDone());
+        const active = phase.key === (els.reportView.classList.contains("is-visible") ? "blueprint" : current.phase);
         const cls = active ? "is-active" : done || index < activePhaseIndex ? "is-done" : "";
         return `
           <div class="phase-item ${cls}">
@@ -2515,7 +1219,7 @@
       const scores = state.answers.dashboard || initialState.answers.dashboard;
       els.gaugeGrid.innerHTML = dashboardItems.map(item => {
         const score = Number(scores[item.key] ?? 5);
-        const note = score <= 3 ? "红灯" : score <= 6 ? "待照看" : "有支撑";
+        const note = score <= 3 ? "优先照顾" : score <= 6 ? "待照看" : "有支撑";
         return `
           <div class="gauge">
             <div class="gauge-ring" style="--gauge-color:${item.color};--gauge-value:${score * 10}%">
@@ -2575,7 +1279,7 @@
         els.formArea.innerHTML = `
           <div class="slider-grid">
             ${dashboardItems.map(item => `
-              <div class="slider-box">
+              <div class="slider-box" style="--accent:${item.color}">
                 <label class="slider-label" for="${item.key}">
                   <span>${escapeHTML(item.label)}</span>
                   <span class="score-pill" id="${item.key}Score">${Number(values[item.key] ?? 5)}</span>
@@ -2587,9 +1291,9 @@
           </div>
           <div class="text-box">
             <label class="field-label" for="dashboardNote">
-              <span>哪一项亮了红灯，为什么？</span>
+              <span>今天最想照顾哪一项？</span>
             </label>
-            <textarea id="dashboardNote" ${disabled} placeholder="写下一个最真实的观察，不需要解释得很体面。">${escapeHTML(values.note || "")}</textarea>
+            <textarea id="dashboardNote" ${disabled} placeholder="比如，这周睡得少，今晚想早点放下手机。">${escapeHTML(values.note || "")}</textarea>
           </div>
         `;
         dashboardItems.forEach(item => {
@@ -2629,7 +1333,7 @@
         els.formArea.innerHTML = `
           <div class="choice-list">
             ${step.choices.map(choice => `
-              <button class="choice-option ${answer === choice.value ? "is-selected" : ""}" type="button" data-choice="${choice.value}" ${disabled}>
+              <button class="choice-option ${answer === choice.value ? "is-selected" : ""}" type="button" data-choice="${choice.value}" aria-pressed="${answer === choice.value}" ${disabled}>
                 <span class="choice-title">${escapeHTML(choice.title)}</span>
                 <span class="choice-desc">${escapeHTML(choice.desc)}</span>
               </button>
@@ -2731,7 +1435,7 @@
     }
 
     function renderFeedback(step) {
-      if (state.mode === "feedback" && shouldUseAiCoach(step)) updateStepFeedback(step);
+      if (state.mode === "feedback" && (step.id === "dashboard" || shouldUseAiCoach(step))) updateStepFeedback(step);
       const feedback = state.feedback[step.id];
       if (state.mode === "feedback" && feedback) {
         els.feedbackBox.innerHTML = feedback;
@@ -2906,7 +1610,7 @@
         state.feedback[step.id] = supportCard();
         return;
       }
-      state.feedback[step.id] = `${base}${shouldUseAiCoach(step) ? renderCoachFeedback(coach, step.id) : ""}`;
+      state.feedback[step.id] = `${base}${!OFFLINE && shouldUseAiCoach(step) ? renderCoachFeedback(coach, step.id) : ""}`;
     }
 
     function submitCurrentStep() {
@@ -2982,7 +1686,7 @@
       if (!step.required) return { ok: true };
       if (step.type === "dashboard") {
         const note = state.answers.dashboard?.note || "";
-        if (note.trim().length < 4) return { ok: false, message: "请写一句最亮红灯的观察。分数是仪表，原因才是设计材料。" };
+        if (note.trim().length < 4) return { ok: false, message: "给自己留一句话吧，至少写 4 个字。" };
       }
       if (step.type === "textarea") {
         if (!answer || answer.trim().length < 12) return { ok: false, message: "再具体一点点。至少写出一个场景、一个感受，或一个你已经尝试过的动作。" };
@@ -3011,16 +1715,24 @@
       els.warningBox.classList.add("is-visible");
     }
 
+    function dashboardSummary(dashboard) {
+      const scores = dashboardItems.map(item => Number(dashboard[item.key] ?? 5));
+      const low = Math.min(...scores);
+      const high = Math.max(...scores);
+      const invitation = low >= 7
+        ? "想想最近哪件小事让你感觉很好，给它再留一点时间。"
+        : "可以从你最想照顾的那一处开始，今天只做一件小事就好。";
+      if (low === high) return `四项都是 <strong>${low} 分</strong>。${invitation}`;
+
+      const group = (score, rank) => {
+        const names = dashboardItems.filter((_, index) => scores[index] === score).map(item => item.label);
+        return `<strong>${names.join("、")}</strong>${names.length > 1 ? "并列" : "得分"}${rank}`;
+      };
+      return `${group(low, "最低")}，${group(high, "最高")}。${invitation}`;
+    }
+
     function makeFeedback(step) {
-      if (step.id === "dashboard") {
-        const d = state.answers.dashboard;
-        const sorted = dashboardItems
-          .map(item => ({ ...item, score: Number(d[item.key] ?? 5) }))
-          .sort((a, b) => a.score - b.score);
-        const low = sorted[0];
-        const high = sorted[sorted.length - 1];
-        return `我先把你放回地图上：<strong>${low.label}</strong>现在最需要被照看，<strong>${high.label}</strong>暂时是你的支撑点。这里没有好坏评判，只有一个设计事实：如果红灯项长期被忽略，其他项迟早会替它付账。`;
-      }
+      if (step.id === "dashboard") return dashboardSummary(state.answers.dashboard);
       if (step.id === "coreProblem") {
         const p = state.problem || classifyProblem(state.answers.coreProblem);
         if (p.gravity > p.designable) {
@@ -3114,9 +1826,11 @@
       state.reportGeneratedAt = new Date().toISOString();
       const html = generateReport();
       els.reportContent.innerHTML = html;
-      restoreAiReport();
-      refreshQuotaStatus();
-      els.reportMeta.textContent = `生成时间：${formatDateTime(state.reportGeneratedAt)}。这是一版可修改的蓝图，不是终身判决。`;
+      if (!OFFLINE) {
+        restoreAiReport();
+        refreshQuotaStatus();
+      }
+      els.reportMeta.textContent = `${formatDateTime(state.reportGeneratedAt)} 生成，${allRequiredDone() ? "可随时回到问答修改。" : "当前为草稿，随回答更新。"}`;
       els.questionView.style.display = "none";
       els.reportView.classList.add("is-visible");
       renderPhases();
@@ -3133,87 +1847,105 @@
     function generateReport({ includeNote = true } = {}) {
       const a = state.answers;
       const d = a.dashboard || {};
-      const problem = state.problem || classifyProblem(a.coreProblem || "");
-      const odyssey = a.odyssey || defaultOdyssey();
-      const preferred = odyssey.preferred || "planA";
-      const preferredPlan = odyssey[preferred] || {};
-      const scores = dashboardItems.map(item => ({ ...item, score: Number(d[item.key] ?? 5) }));
-      const sorted = [...scores].sort((x, y) => x.score - y.score);
-      const low = sorted[0];
-      const high = sorted[sorted.length - 1];
-      const workLifeOverlap = extractMeaningTokens(a.workview || "").filter(token => extractMeaningTokens(a.lifeview || "").includes(token));
-      const gravityLine = problem.gravity > problem.designable
-        ? "你的困扰里重力成分更重：有些现实不是靠意志、勤奋或自责就能推动。真正的设计动作，是承认边界以后，把问题改写成你能行动、能采访、能原型验证的版本。"
-        : "你的困扰里已经有明显的可设计成分：它不是一道等你想通才开始的题，而是一组可以拆小、可以试做、可以用真实反馈修正的行动假设。";
+      const sections = [];
+      const hasText = value => typeof value === "string" && value.trim().length > 0;
+      const quote = value => hasText(value) ? `<div class="quote">${formatText(value)}</div>` : "";
+      const entry = (label, value) => hasText(value) ? `<p>${label}</p>${quote(value)}` : "";
+      const dashboardStarted = isCompleted("dashboard") || hasText(d.note) ||
+        dashboardItems.some(({ key }) => Number(d[key] ?? 5) !== 5);
 
-      return `
-        <h2>你在这里</h2>
-        <p>这份蓝图从四个仪表盘开始，不是为了给你贴标签，而是为了看见你现在站在哪里。你的健康是 <strong>${scoreText(d.health)}</strong>，工作是 <strong>${scoreText(d.work)}</strong>，娱乐是 <strong>${scoreText(d.play)}</strong>，爱是 <strong>${scoreText(d.love)}</strong>。最低的一项是 <strong>${escapeHTML(low.label)}</strong>，最高的一项是 <strong>${escapeHTML(high.label)}</strong>。</p>
-        <p>最低项不是你的失败，它更像仪表盘上的红灯。红灯的意义不是羞辱驾驶员，而是提醒系统里有一块已经不能再靠忍耐维持。你写下的观察是：</p>
-        <div class="quote">${formatText(includeNote ? d.note || "暂未填写。" : "此备注仅留在本机。")}</div>
-        <p>如果有人不听你怎么解释，只看你的行为，他可能会判断：你一边想要改变，一边也在保护某种安全感。这个保护不丢人，它过去也许救过你；但如果它开始让你错过生命，就值得被重新设计。</p>
-
-        <h2>真问题</h2>
-        <p>你一开始带来的问题是：</p>
-        <div class="quote">${formatText(a.coreProblem || "暂未填写。")}</div>
-        <p>${gravityLine}</p>
-        <p><strong>思维误区：</strong>把所有痛苦都当成“我必须解决掉的问题”。这会让你去和时代、行业、他人评价、既成事实硬碰硬，最后精疲力尽。</p>
-        <p><strong>重新定义：</strong>把不可改变的部分命名为重力，把可行动的部分改写成设计题。例如，不是“怎样让所有人认可我”，而是“我如何找到更重视我这类能力的场景，并用低成本原型验证它是否适合我”。</p>
-        <p>目前雷达判断：重力成分约 <strong>${problem.gravity}%</strong>，可设计成分约 <strong>${problem.designable}%</strong>。这不是精密测量，而是提醒你：接下来不要把力气平均撒在所有痛点上，要把力气放到能产生信息的行动上。</p>
-        ${a.reverseTuesday ? `<h3>反向推演</h3><p>你看见了如果五年不变，普通周二可能变成这样：</p><div class="quote">${formatText(a.reverseTuesday)}</div><p>这段推演的价值，不在于制造恐惧，而在于让惯性变得可见。看见代价以后，人才更容易从“以后再说”回到“本周试一点”。</p>` : ""}
-
-        <h2>你的指南针</h2>
-        <p>你的工作观是：</p>
-        <div class="quote">${formatText(a.workview || "暂未填写。")}</div>
-        <p>你的人生观是：</p>
-        <div class="quote">${formatText(a.lifeview || "暂未填写。")}</div>
-        <p>${workLifeOverlap.length ? `两者之间已经有一些共同词：<strong>${escapeHTML(workLifeOverlap.slice(0, 5).join("、"))}</strong>。这些词很可能不是装饰，而是你的正北方向。` : "这两段话目前并不完全说同一种语言。工作观更像现实交换，人生观更像意义归属。你不需要马上让它们一致，但未来做选择时，必须允许它们坐到同一张桌子上。"} 正北方向不是某个具体职位，而是一套判断：什么值得你长期投入，什么会让你一边赢、一边失去自己。</p>
-
-        <h2>你的能量地图</h2>
-        <p>你的心流线索是：</p>
-        <div class="quote">${formatText(a.flow || "暂未填写。")}</div>
-        <p>让你回血的事：</p>
-        <div class="quote">${formatText(a.energy?.energizing || "暂未填写。")}</div>
-        <p>会抽干你的事：</p>
-        <div class="quote">${formatText(a.energy?.draining || "暂未填写。")}</div>
-        <p>未来的设计应该偏向那些让你专注、产生连接、看到真实反馈、做完以后更有生命力的活动；同时减少那些只是在证明你、维持体面、重复消耗情绪的任务。你可以擅长一件事，但不必把余生交给它。</p>
-
-        <h2>锚点</h2>
-        <p>你写下的执念是：</p>
-        <div class="quote">${formatText(a.anchor || "暂未填写。")}</div>
-        <p>锚点背后通常不是愚蠢，而是一种被保护过的需要：安全、自由、掌控、认可、归属或尊严。真正的设计不是粗暴砍掉它，而是问：除了这个已经行不通的方案，还有没有别的方式，能满足同一个深层需要。</p>
-
-        <h2>三个奥德赛计划</h2>
-        ${["planA", "planB", "planC"].map((key, index) => renderPlanReport(odyssey[key], index, preferred === key)).join("")}
-
-        <h2>先测试的一条路</h2>
-        <p>你目前倾向先测试：<strong>${escapeHTML(preferredPlan.title || planName(preferred))}</strong>。这不是终身下注，只是下一轮原型。</p>
-        <p><strong>反愿景：</strong>如果这条路完全不试，你可能会继续围着旧问题打转，把越来越多的时间花在解释、等待和自我说服上。</p>
-        <p><strong>愿景：</strong>${escapeHTML(preferredPlan.year5 || "这条路通向一个更有选择权、更能使用你的能量、更不需要靠长期忍耐维持体面的生活版本。")}</p>
-        <p><strong>本季度核心问题：</strong>这条路线是否真的能让你在现实约束内获得更多能量、更多选择权和更一致的生活感？</p>
-        <p><strong>一个月内的小东西：</strong>做出一个可展示的最小作品、一次真实访谈记录、一次短期体验复盘，或一份三页以内的路线验证说明。它不需要完美，只需要能带来反馈。</p>
-        <p><strong>每天推动它的小事：</strong>每天留 20 到 40 分钟做一件能产生证据的动作：联系一个人、记录一次能量、写半页观察、推进一个小作品、复盘一次真实反馈。</p>
-        <p><strong>不愿牺牲的底线：</strong>不要为了证明这条路正确而牺牲基本健康、关键关系和必要现金流。原型的目的不是把自己逼到悬崖边，而是用较低成本换取高质量信息。</p>
-
-        <h2>原型行动清单</h2>
-        <ul>
-          <li><strong>人生设计采访：</strong>找三类人聊，每类至少一位。第一类是已经在你路线一附近生活的人；第二类是走过相邻路线、但生活方式明显不同的人；第三类是让你羡慕其生活状态而不只是头衔的人。访谈时不要要工作，也不要请求对方评价你，只问他真实的一天、代价、误判、收入结构、能量消耗和转折点。</li>
-          <li><strong>一天原型：</strong>安排一个完整半天模拟目标路线里的普通工作节奏。用真实任务，不用想象。结束后记录身体感受、注意力、抗拒点和兴奋点。</li>
-          <li><strong>一周原型：</strong>连续七天做同一个微动作，例如每天输出一个小片段、联系一个相关人、阅读并复述一个案例、或把当前工作里的一个任务改造成你理想方式的缩小版。</li>
-          <li><strong>本周第一小步：</strong>今天就列出 10 个可采访对象，发出其中 2 条邀约。邀约文案只需要说：我在做一轮人生设计原型，想听听你真实的经历和日常，不是找工作。</li>
-          <li><strong>随身练习：</strong>在手机上设 3 到 4 个随机提醒，提醒语写：“此刻我是在走向我厌恶的生活，还是我想要的生活？”当提醒响起，只记录当下场景、身体感受和你正在维护什么惯性。</li>
-        </ul>
-
-        <h2>失败免疫</h2>
-        <p>人生是一场无限游戏，不是一次性押中的考试。三个版本都可以先试再调，谁都不是一锤定音的赌注。原型即使失败，也会留下信息：你会更清楚自己不想要什么、什么约束是真的、什么恐惧只是旧经验的回声。你不需要等到完全确信才开始。你只需要选一个小得足够开始、真得足够有信息量的动作，先让现实回答你。</p>
-
+      // A preview can be opened at any point. Never infer constraints or pick
+      // a favourite route from a blank answer.
+      if (dashboardStarted) {
+        sections.push(`
+          <h2>你在这里</h2>
+          <div class="report-scores">
+            ${dashboardItems.map(({key, label}) => `<div>${label} ${scoreText(d[key])}</div>`).join("")}
+          </div>
+          <p>${dashboardSummary(d)}</p>
+          ${includeNote ? entry("你留给自己的话", d.note) : ""}
+          <p>回想昨天，有哪一小段时间是你想留给明天的？</p>
+        `);
+      }
+      if (hasText(a.coreProblem)) {
+        const problem = state.problem || classifyProblem(a.coreProblem);
+        const prompt = problem.gravity > problem.designable
+          ? "这件事里，哪些暂时由不得你？如果先把它们放在一边，还能做什么？"
+          : "选一件你能做主的小事。你想先问一个人，还是先试一次？";
+        sections.push(`
+          <h2>真问题</h2>
+          ${quote(a.coreProblem)}
+          <p>${prompt}</p>
+          <p>根据文字线索粗略估计，重力成分约 <strong>${problem.gravity}%</strong>，可设计成分约 <strong>${problem.designable}%</strong>。前者指目前难以改变的条件，后者指可以试着调整的部分。</p>
+        `);
+      }
+      if (hasText(a.reverseTuesday)) {
+        sections.push(`<h2>反向推演</h2>${entry("五年后，一个普通的周二", a.reverseTuesday)}
+          <p>这一天里，哪个细节让你最想在本周做一点改变？</p>`);
+      }
+      if (hasText(a.workview) || hasText(a.lifeview)) {
+        const shared = extractMeaningTokens(a.workview || "").filter(word => extractMeaningTokens(a.lifeview || "").includes(word));
+        sections.push(`
+          <h2>你的指南针</h2>
+          ${entry("你怎么看待工作", a.workview)}
+          ${entry("你想怎样生活", a.lifeview)}
+          ${shared.length ? `<p>两段话里都出现了 <strong>${escapeHTML(shared.slice(0, 5).join("、"))}</strong>。</p>` : ""}
+          <p>下一次做选择时，你最想守住其中哪一点？</p>
+        `);
+      }
+      if ([a.flow, a.energy?.energizing, a.energy?.draining].some(hasText)) {
+        sections.push(`
+          <h2>你的能量地图</h2>
+          ${entry("让你忘了时间的事", a.flow)}
+          ${entry("让你恢复精力的事", a.energy?.energizing)}
+          ${entry("让你感到消耗的事", a.energy?.draining)}
+          <p>看看下周的日历，哪里可以腾出一点时间，留给做完会感到轻松的事？</p>
+        `);
+      }
+      if (hasText(a.anchor)) {
+        sections.push(`<h2>锚点</h2>${quote(a.anchor)}
+          <p>你最舍不得放下的是什么？换一种做法，还有机会保留它吗？</p>`);
+      }
+      const odyssey = a.odyssey || {};
+      const routes = ["planA", "planB", "planC"];
+      const drafts = routes.filter(key => Object.values(odyssey[key] || {}).some(hasText));
+      const preferred = drafts.includes(odyssey.preferred) ? odyssey.preferred : null;
+      if (drafts.length) {
+        sections.push(`
+          <h2>${drafts.length === 3 ? "三个奥德赛计划" : "五年路线草稿"}</h2>
+          <p>四项评估依据路线描述中的用词和篇幅生成，留作自查参考。</p>
+          ${drafts.map(key => renderPlanReport(odyssey[key], routes.indexOf(key), preferred === key)).join("")}
+        `);
+      }
+      if (preferred) {
+        const plan = odyssey[preferred];
+        sections.push(`
+          <h2>先测试的一条路</h2>
+          <p>你选了<strong>${escapeHTML(plan.title || planName(preferred))}</strong>。这周，先看看这条路上普通的一天。</p>
+          ${entry("你想弄清楚的问题", plan.questions)}
+          <p>试之前，先想清楚愿意投入多少时间和钱，哪些关系和生活习惯需要留出空间。</p>
+          <h2>原型行动清单</h2>
+          <p>下面三件事，挑一件就可以。</p>
+          <ul>
+            <li><strong>聊一次。</strong>找一个正在过这种生活的人，问问上周二做了什么，哪件事花的时间比预想长。</li>
+            <li><strong>试半天。</strong>挑一项真实任务，亲手做一遍。记下什么时候最投入，什么时候开始走神。</li>
+            <li><strong>试一周。</strong>把最想尝试的事缩成一个小动作，连续做七天。每天记一句，做完后还有多少精力？</li>
+          </ul>
+          <h2>试过之后</h2>
+          <p>什么和想象中一样？什么出乎意料？下周，你想继续、换一种做法，还是试另一条路线？</p>
+        `);
+      }
+      if (!sections.length) {
+        sections.push("<h2>从今天开始</h2><p>回到问答，动一动四个仪表盘，给自己留句话。第一张记录就会出现在这里。</p>");
+      }
+      sections.push(`
         <div class="support-card">
           <h2>支持作者</h2>
-          <p>如果这个小工具陪你看清了一点方向，欢迎去 GitHub 给项目点一个 Star。它不会改变你的人生，但会给作者一点继续把它打磨下去的确定感。</p>
-          <p>项目地址：<a class="support-link" href="https://github.com/mostdesign01-sudo/life-design-h5" target="_blank" rel="noopener">https://github.com/mostdesign01-sudo/life-design-h5</a></p>
-          <p class="tiny">隐私提醒：填写记录默认保存在当前浏览器本机；AI 关键追问和 AI 深度蓝图会把相关回答发送到你的 AI 后端用于生成分析。</p>
+          <p>如果它帮你看清了一点方向，欢迎在 <a class="support-link" href="https://github.com/mostdesign01-sudo/life-design-h5" target="_blank" rel="noopener">GitHub</a> 给项目点一颗星。</p>
+          <p class="tiny">记录保存在当前浏览器。复制或分享蓝图前，请先检查里面的私人内容。</p>
         </div>
-      `;
+      `);
+      return sections.join("\n");
     }
 
     function renderPlanReport(plan = {}, index, preferred) {
@@ -3289,8 +2021,8 @@
 
     function scoreText(value) {
       const score = Number(value ?? 5);
-      const label = score <= 3 ? "红灯" : score <= 6 ? "需要照看" : "相对有支撑";
-      return `${score}/10（${label}）`;
+      const label = score <= 3 ? "优先照顾" : score <= 6 ? "需要照看" : "相对有支撑";
+      return `<strong>${score}/10</strong> <small>${label}</small>`;
     }
 
     function planName(key) {

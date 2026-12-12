@@ -70,3 +70,5 @@ ffmpeg -framerate 24 -i "$run_dir/bench/%04d.jpg" -i "$run_dir/bench.wav" \
 ```
 
 完整放映页可在上述 `bundle.py` 命令末尾追加 `--dusk "$run_dir/Planet-Afterglow.mp4" --dusk-score "$run_dir/bench.wav" --wallpapers "$run_dir/wallpapers"`。壁纸可在游戏里把「看晚霞」的时间分别拨至 8%、47%、100%，最后一张点亮流星后存图。按顺序命名为 Honey.png、Rose.png、Night.png。三个参数均可单独省略。
+
+组装时可加 `--prints /path/to/exports`，在放映页展示同一颗星球的三种明信片，点击即可下载。请用演示数据依次选择「信纸」「星夜」「纯景」并保存为 `paper.png`、`night.png`、`view.png`。只使用导出的正面原图，不放入含有留言的截图。
