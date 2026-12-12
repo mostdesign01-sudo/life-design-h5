@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { createWorld, buildTraveler, surfaceRadius, POLE, SUN, R } from "./world.js";
-import { dirAt } from "./geo.js";
+import { dirAt, shared } from "./geo.js";
 import { TRAVELER_DROP } from "./props.js";
 import {
   loadLifeState, saveLifeState, loadPlanetState, savePlanetState,
@@ -8,6 +8,8 @@ import {
 } from "./state.js";
 import { createSound } from "./sound.js";
 import { turnCamera, createMotes } from "./motion.js";
+import { createTwilight } from "./twilight.js";
+import { createActing } from "./acting.js";
 
 const SCORE_SCENES = {
   spring: {
@@ -509,6 +511,8 @@ function glowIndex(score) {
 
 function openScore(id) {
   const scene = SCORE_SCENES[id];
+  const descriptionFor = score => scene.observation?.[scoreBand(score)]
+    ?? (score ? `灯串亮起了 ${score} 盏灯` : "灯串还没亮起");
   const saved = Number(life.answers.dashboard[scene.key] ?? 5);
   let value = saved;
   let confirmed = false;
@@ -516,6 +520,7 @@ function openScore(id) {
 
   const render = () => `
     <div class="sheet-kicker">${scene.kicker}</div>
+    ${id === "bench" ? '<button class="sit-link" type="button" data-action="linger">坐一会儿</button>' : ""}
     <h2 class="sheet-title" id="sheetTitle">${scene.title}</h2>
     <p class="sheet-story">${scene.story}</p>
     <div class="score-row">
@@ -533,6 +538,7 @@ function openScore(id) {
   openSheet({
     focusId: id,
     actions: {
+      linger() { twilight.show(); },
       confirm() {
         confirmed = true;
         if (value !== saved) invalidateCoach();
@@ -544,7 +550,7 @@ function openScore(id) {
         const extra = id === "bench" ? `今天的晚霞指数：${glowIndex(value)}%` : "";
         els.sheetBody.innerHTML = `
           <div class="sheet-kicker">${scene.kicker} · ${value} 分</div>
-          <h2 class="sheet-title" id="sheetTitle">${extra || "星球记住了。"}</h2>
+          <h2 class="sheet-title" id="sheetTitle">${extra || descriptionFor(value)}</h2>
           <p class="reaction">${scene.reactions[scoreBand(value)]}</p>
           <div class="sheet-actions">
             <button class="btn btn-primary" type="button" data-action="next">${nextQuestLabel()}</button>
@@ -566,8 +572,7 @@ function openScore(id) {
   // The filled part of the track shows the amount, not just a dot.
   const paintTrack = () => {
     range.style.setProperty("--fill", `${value * 10}%`);
-    const description = scene.observation?.[scoreBand(value)]
-      ?? (value ? `灯串亮起了 ${value} 盏灯` : "灯串还没亮起");
+    const description = descriptionFor(value);
     document.getElementById("observation").textContent = description;
     range.setAttribute("aria-valuetext", `${value} 分，${description}`);
   };
@@ -1310,7 +1315,7 @@ function focusInsets() {
 }
 const desired = { dir: new THREE.Vector3(), look: new THREE.Vector3(), up: new THREE.Vector3(), view: 18 };
 // Camera elevation above the ground plane: the classic isometric angle, a little steeper.
-const ELEVATION = THREE.MathUtils.degToRad(38);
+const ELEVATION = THREE.MathUtils.degToRad(20);
 
 let lastShot = "intro";
 let cutTime = -10;
@@ -1318,7 +1323,16 @@ function updateCamera(dt, time, snap = false) {
   const inset = focusInsets();
   const up = player.dir;
   const base = tmpV.copy(up).multiplyScalar(surfaceRadius(up));
-  if (replay?.wide) {
+  if (twilight.active) {
+    const n = objects.bench.dir;
+    const swing = reduceMotion.matches ? 0 : Math.sin(twilight.time*.21)*.092;
+    const away = tangentToward(n, SUN).negate().applyAxisAngle(n,-.47+swing+twilight.position*.18);
+    const angle = .141;
+    desired.dir.copy(n).multiplyScalar(Math.sin(angle)).addScaledVector(away, Math.cos(angle));
+    desired.up.copy(n);
+    desired.look.copy(n).multiplyScalar(R+1.02);
+    desired.view = Math.max(3.38, Math.min(5.6, 2.5*innerHeight/innerWidth));
+  } else if (replay?.wide) {
     const t = reduceMotion.matches ? .5 : THREE.MathUtils.smoothstep(replay.elapsed % SHOT_SECONDS, 0, SHOT_SECONDS);
     desired.dir.copy(coverDirection).applyAxisAngle(POLE, (t - .5) * .18);
     desired.look.set(0, 0, 0);
@@ -1355,9 +1369,10 @@ function updateCamera(dt, time, snap = false) {
       away.applyAxisAngle(od, 2.4);
     }
     // The bench is about the sky, so that stop looks up from low down and lets the sky fill the frame.
-    const elevation = obj.id === "bench" ? THREE.MathUtils.degToRad(10)
+    const elevation = obj.id === "bench" ? THREE.MathUtils.degToRad(7)
       : obj.id === "workshop" ? THREE.MathUtils.degToRad(replay ? 14 : 19)
-      : replay ? THREE.MathUtils.degToRad(obj.id === "spring" ? 26 : 21) : ELEVATION;
+      : obj.id === "spring" ? THREE.MathUtils.degToRad(replay ? 25 : 28)
+      : obj.id === "lanterns" ? THREE.MathUtils.degToRad(14) : ELEVATION;
     desired.dir.copy(od).multiplyScalar(Math.sin(elevation)).addScaledVector(away, Math.cos(elevation));
     desired.look.copy(objPos).addScaledVector(od, (obj.id === "bench" ? 1.4 : 0.5) * obj.focus);
     desired.up.copy(od);
@@ -1384,13 +1399,13 @@ function updateCamera(dt, time, snap = false) {
     if (punch > 0 && punch < 1) desired.view *= 1 - Math.sin(punch * Math.PI) * 0.08;
   } else {
     const approachingMill = autoTarget === "workshop";
-    const elevation = THREE.MathUtils.degToRad(approachingMill ? 15 : 51);
+    const elevation = THREE.MathUtils.degToRad(approachingMill ? 15 : 27);
     desired.dir.copy(up).multiplyScalar(Math.sin(elevation)).addScaledVector(camForward, -Math.cos(elevation));
     // Look past the traveler's shoulder so the roof and its sign stay in view.
     desired.dir.applyAxisAngle(up, approachingMill ? 0.36 : 0.24);
-    desired.look.copy(base).addScaledVector(up, approachingMill ? 0.77 : 0.5).addScaledVector(camForward, approachingMill ? 1.1 : 0.86);
+    desired.look.copy(base).addScaledVector(up, approachingMill ? 0.77 : 0.65).addScaledVector(camForward, approachingMill ? 1.1 : 0.86);
     desired.up.copy(up);
-    desired.view = viewHeightFor(5.0 * cam.zoom, 3.8 * cam.zoom);
+    desired.view = viewHeightFor(4.15 * cam.zoom, 3.7 * cam.zoom);
   }
   // Dive: a short anticipation (the wide view eases out a little), then a slower, smooth descent.
   const diveT = time - (cam.dive ?? -10);
@@ -1433,10 +1448,10 @@ function updateCamera(dt, time, snap = false) {
   applyView(camera, window.innerWidth / window.innerHeight);
   // While a sheet is open, shift the projection so the scene centres in the space above it.
   const onCover = cam.mode === "intro" || shot === "hold";
-  const targetOffset = onCover ? coverFrame.offset : sheetState ? (inset.bottom - inset.top) / 2 : 0;
+  const targetOffset = twilight.active ? 0 : onCover ? coverFrame.offset : sheetState ? (inset.bottom - inset.top) / 2 : 0;
   const shift = instant ? 1 : 1 - Math.exp(-dt * 6);
   cam.offset += (targetOffset - cam.offset) * shift;
-  cam.offsetX += ((onCover ? coverFrame.offsetX : inset.right / 2) - cam.offsetX) * shift;
+  cam.offsetX += ((twilight.active ? 0 : onCover ? coverFrame.offsetX : inset.right / 2) - cam.offsetX) * shift;
   world.setNearCull(cam.mode === "focus" && !replay?.wide ? cam.dir : null, cam.look, cam.focusId === "workshop" ? traveler.group.position : null);
   if (Math.abs(cam.offset) > 0.5 || Math.abs(cam.offsetX) > 0.5) {
     const w = window.innerWidth;
@@ -1477,10 +1492,24 @@ function movePlayer(moveDir, distance) {
 const moveDir = new THREE.Vector3();
 const right = new THREE.Vector3();
 
+const poseTraveler = createActing(traveler, player, react, reduceMotion);
+const previousDir = new THREE.Vector3();
+const turnSide = new THREE.Vector3();
+
+// A signed arc also turns correctly when the new heading is exactly behind us.
+function turnTraveler(toward, amount) {
+  if (toward.lengthSq() < .5) return;
+  turnSide.crossVectors(player.dir, player.facing);
+  const angle = Math.atan2(turnSide.dot(toward), player.facing.dot(toward));
+  player.facing.applyAxisAngle(player.dir, angle * amount);
+  reproject(player.facing, player.dir);
+}
+
 function updatePlayer(dt, time) {
   if (player.sitting) {
     seatOnBench();
-    traveler.eyes?.forEach(eye => { eye.scale.y = Math.sin(time * 0.8) > 0.97 ? 0.08 : 1.25; });
+    player.speed = 0;
+    poseTraveler(dt, time, objects.bench);
     updateNearby();
     return;
   }
@@ -1523,6 +1552,14 @@ function updatePlayer(dt, time) {
       autoTarget = null;
       speed = 0;
       openObject(id);
+      // The bench just set its own seated transform. Keep it on this very
+      // frame instead of immediately snapping to a standing pose for one tick.
+      if (player.sitting) {
+        player.speed = 0;
+        poseTraveler(dt, time, objects.bench);
+        updateNearby();
+        return;
+      }
     } else {
       const lookAhead = onWalk ? tangentToward(player.dir, obj.dir) : moveDir;
       camForward.lerp(lookAhead, 1 - Math.exp(-dt * 1.5));
@@ -1535,60 +1572,35 @@ function updatePlayer(dt, time) {
   }
 
   if (sheetState && !player.standTarget && player.lookTarget) {
-    const face = tangentToward(player.dir, player.lookTarget);
-    if (face.lengthSq() > 0.5) player.facing.lerp(face, 1 - Math.exp(-dt * 6));
-    reproject(player.facing, player.dir);
+    turnTraveler(tangentToward(player.dir, player.lookTarget, right), 1 - Math.exp(-dt * 6));
   }
 
+  let distance = 0;
   if (speed > 0) {
-    const before = player.dir.clone();
+    previousDir.copy(player.dir);
     movePlayer(moveDir, Math.min(speed * dt, player.standTarget ? player.dir.angleTo(player.standTarget) * R : Infinity));
-    const travelled = tangentToward(before, player.dir);
-    if (travelled.lengthSq() > 0.5) player.facing.lerp(travelled, 1 - Math.exp(-dt * 12));
-    reproject(player.facing, player.dir);
+    distance = previousDir.angleTo(player.dir) * R;
+    turnTraveler(tangentToward(previousDir, player.dir, right), 1 - Math.exp(-dt * 12));
     els.hint.style.opacity = "0";
   }
-  player.speed += (speed - player.speed) * (1 - Math.exp(-dt * 10));
-
+  // Drive the gait by actual surface travel after collision resolution. A
+  // blocked traveler stops stepping instead of kicking up dust on the spot.
+  const measured = dt > 0 ? Math.min(speed, distance / dt) : 0;
+  player.speed += (measured - player.speed) * (1 - Math.exp(-dt * 14));
   const up = player.dir;
-  const x = new THREE.Vector3().crossVectors(up, player.facing);
-  tmpM.makeBasis(x, up, player.facing);
+  tmpM.makeBasis(right.crossVectors(up, player.facing), up, player.facing);
   traveler.group.quaternion.setFromRotationMatrix(tmpM);
-  traveler.group.position.copy(up).multiplyScalar(surfaceRadius(up) - 0.01);
+  traveler.group.position.copy(up).multiplyScalar(surfaceRadius(up) - .01);
 
-  // One stride is about 0.6 world units of arc, so the feet plant without sliding.
-  const s = Math.min(1, player.speed / 2.0);
-  const prevStep = Math.sin(player.phase);
-  player.phase += dt * Math.max(player.speed, 0.001) * Math.PI / 0.6 * (s > 0.05 ? 1 : 0);
-  if (s > 0.4 && Math.sign(prevStep) !== Math.sign(Math.sin(player.phase))) {
-    world.kickDust(traveler.group.position, player.dir);
+  const phase = player.phase;
+  const stepLength = .15 + .425 * Math.min(1, measured / 2.15);
+  player.phase += Math.min(distance, speed * dt) * Math.PI / stepLength;
+  if (measured > .35 && Math.sign(Math.cos(phase)) !== Math.sign(Math.cos(player.phase))) {
+    if (!reduceMotion.matches) world.kickDust(traveler.group.position, player.dir);
     sound.step();
   }
-  const swing = Math.sin(player.phase) * 0.9 * s;
-  traveler.legs[0].rotation.x = swing;
-  traveler.legs[1].rotation.x = -swing;
-  traveler.arms[0].rotation.x = -swing * 0.7;
-  traveler.arms[1].rotation.x = swing * 0.7;
-  traveler.group.rotateX(-0.12 * s);
-  const idle = 1 - s;
-  const hopT = (time - react.hop) / 0.45;
-  const hop = hopT > 0 && hopT < 1 ? Math.sin(hopT * Math.PI) : 0;
-  const landT = time - react.land;
-  const landSquash = landT > 0 && landT < 0.9 ? Math.sin(landT * 16) * Math.exp(-landT * 6) * 0.22 : 0;
-  const breathe = Math.sin(time * 2.1) * 0.018 * idle;
-  const sy = 1 - landSquash + breathe + hop * 0.08;
-  traveler.body.scale.set(1 / Math.sqrt(sy), sy, 1 / Math.sqrt(sy));
-  traveler.body.position.y = Math.abs(Math.sin(player.phase)) * 0.04 * s + hop * 0.16;
-  traveler.head.rotation.z = Math.sin(time * 1.3) * 0.04 * idle;
-  traveler.head.rotation.x = -hop * 0.25;
-  traveler.head.rotation.y = Math.sin(time * 0.37) * Math.sin(time * 0.23 + 1) * 0.7 * idle * (sheetState ? 0.2 : 1);
-  traveler.pack.position.y = 0.58 - (traveler.drop ?? TRAVELER_DROP) + Math.abs(Math.cos(player.phase)) * 0.025 * s;
-  traveler.pack.rotation.x = -0.08 * s;
-  traveler.charm.rotation.z = Math.sin(player.phase) * 0.5 * s + Math.sin(time * 1.7) * 0.08;
-  traveler.scarf.rotation.z = 0.12 + Math.sin(player.phase + 0.6) * 0.22 * s + Math.sin(time * 1.9) * 0.05;
-  traveler.scarf.rotation.x = -0.12 - 0.18 * s * (0.6 + 0.4 * Math.sin(player.phase * 2));
-  traveler.eyes?.forEach(eye => { eye.scale.y = Math.sin(time * 0.8) > 0.97 ? 0.08 : 1.25; });
-
+  const target = cam.mode === "focus" && !replay?.wide ? objects[cam.focusId] : null;
+  poseTraveler(dt, time, target);
   updateNearby();
 }
 
@@ -1641,13 +1653,14 @@ function occludedByPlanet(point) {
 function updateLabels() {
   const w = window.innerWidth;
   const h = window.innerHeight;
-  if (sheetState || cam.mode === "intro") {
+  if (twilight.active || sheetState || cam.mode === "intro") {
     labelEls.forEach(({ el }) => { el.style.opacity = "0"; });
     return;
   }
   const nextId = nextQuest()?.id;
   const panel = els.questCard.getBoundingClientRect();
   const bound = els.routeDock.hidden ? h : els.routeDock.getBoundingClientRect().top;
+  const center = cam.mode === "overview" ? new THREE.Vector3().project(camera) : null;
   const candidates = labelEls.map(label => {
     const onMillWalk = autoTarget === "workshop" && walkWaypoints;
     let visible = !onMillWalk || label.id === "workshop";
@@ -1663,8 +1676,18 @@ function updateLabels() {
     if (visible && occludedByPlanet(labelPos)) visible = false;
     const projected = labelPos.clone().project(camera);
     if (projected.z > 1) visible = false;
-    const sx = (projected.x * 0.5 + 0.5) * w;
-    const sy = (-projected.y * 0.5 + 0.5) * h;
+    let sx = (projected.x * 0.5 + 0.5) * w;
+    let sy = (-projected.y * 0.5 + 0.5) * h;
+    // Offset labels radially in screen space, including after the globe rotates.
+    // The anchor sits at the bottom of each label, so allow extra room below.
+    if (center && !label.far) {
+      const dx = (projected.x - center.x) * w * .5;
+      const dy = (center.y - projected.y) * h * .5;
+      const radius = Math.max(16,Math.hypot(dx,dy));
+      const pad = label.el.offsetWidth * .5 + 6;
+      sx = THREE.MathUtils.clamp(sx + dx/radius * 28, pad, w-pad);
+      sy += dy/radius * 15 + Math.max(0,dy/radius) * label.el.offsetHeight;
+    }
     // Keep labels clear of the HUD at the top and fully on screen; hide rather than clip.
     const half = label.el.offsetWidth * .5 + 5;
     const height = label.el.offsetHeight + 6;
@@ -1684,7 +1707,7 @@ function updateLabels() {
       item.visible = false;
     }
     if (item.visible) placed.push(item);
-    item.label.el.style.opacity = item.visible ? (item.label.el.classList.contains("is-locked") ? "0.65" : "1") : "0";
+    item.label.el.style.opacity = item.visible ? (item.label.el.classList.contains("is-locked") ? "0.95" : "1") : "0";
     if (item.visible) {
       item.label.el.style.transform = `translate(${item.sx}px, ${item.sy}px) translate(-50%, -100%)`;
     }
@@ -1701,14 +1724,20 @@ farPlanets.forEach(p => p.hit.forEach(mesh => { hitList.push(mesh); hitOwner.set
 
 function handleTap(clientX, clientY) {
   // Labels stay pointer-events:none so dragging still rotates the view; hit-test their boxes here.
+  let nearest = null;
+  let gap = Infinity;
   for (const label of labelEls) {
     if (label.far || label.el.style.opacity === "0") continue;
     const r = label.el.getBoundingClientRect();
-    if (clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom) {
-      goTo(label.id);
-      return;
-    }
+    // A 44px touch area without larger pills. Prefer a direct hit to
+    // any neighbour's extended area when the two overlap.
+    const dx = Math.abs(clientX - (r.left + r.right) / 2);
+    const dy = Math.abs(clientY - (r.top + r.bottom) / 2);
+    if (dx > Math.max(22, r.width / 2) || dy > Math.max(22, r.height / 2)) continue;
+    const d = Math.hypot(Math.max(0, dx - r.width / 2), Math.max(0, dy - r.height / 2));
+    if (d < gap) { nearest = label.id; gap = d; }
   }
+  if (nearest) { goTo(nearest); return; }
   const ndc = new THREE.Vector2((clientX / window.innerWidth) * 2 - 1, -(clientY / window.innerHeight) * 2 + 1);
   raycaster.setFromCamera(ndc, camera);
   const hit = raycaster.intersectObjects(hitList, false).find(item => {
@@ -1890,6 +1919,55 @@ window.addEventListener("keydown", event => {
 window.addEventListener("keyup", event => input.keys.delete(event.code));
 window.addEventListener("blur", () => input.keys.clear());
 
+// The bench can be visited from the cover or while answering question three.
+// Preserve both an unfinished slider value and the visitor's location.
+let restState;
+function placeAtDusk(enter) {
+  coverPage = cam.mode === "intro" ? 1 : 0;
+  world.setCoverPage(coverPage);
+  world.setChapter(enter || cam.mode === "focus" ? "bench" : null,10);
+  updateBenchGaze(true);
+  updateCamera(0,clockNow,true);
+  updatePlayer(0,clockNow);
+  world.snap();
+}
+const twilight = createTwilight({
+  world,sound,reduceMotion,
+  toggle() { els.soundBtn.click(); },
+  onEnter() {
+    const score = document.getElementById("scoreInput");
+    restState = {mode:cam.mode, id:cam.focusId, sitting:player.sitting, dir:player.dir.clone(),
+      facing:player.facing.clone(), forward:camForward.clone(), preview:sheetState && score ? {play:Number(score.value)} : {}};
+    input.keys.clear();
+    cam.mode="focus";
+    cam.focusId="bench";
+    seatOnBench();
+    syncWorld({play:9.4});
+    placeAtDusk(true);
+  },
+  onLeave() {
+    if (!restState.sitting) standFromBench();
+    cam.mode=restState.mode;
+    cam.focusId=restState.id;
+    player.dir.copy(restState.dir);
+    player.facing.copy(restState.facing);
+    camForward.copy(restState.forward);
+    syncWorld(restState.preview);
+    restState=null;
+    if (cam.mode==="intro") measureCover();
+    placeAtDusk(false);
+  },
+  takePicture() {
+    const portrait=camera.clone();
+    portrait.clearViewOffset();
+    applyView(portrait,9/16);
+    portrait.position.copy(cam.look).addScaledVector(cam.dir,distanceFor(4.58));
+    portrait.up.copy(cam.up);
+    portrait.lookAt(cam.look);
+    return world.snapshot(portrait,1080,1920,true).toDataURL("image/png");
+  }
+});
+
 // ---------- loop ----------
 
 function resize() {
@@ -1996,15 +2074,18 @@ function frame() {
   const time = clock.elapsedTime;
   measure(rawDt, time);
   clockNow = time;
+  twilight.advance(rawDt);
   updateReplay(Math.min(rawDt, .2));
   updateBenchGaze();
   const pageTarget = cam.mode === "intro" || cam.mode === "overview" ? 1 : 0;
   coverPage = reduceMotion.matches ? pageTarget : THREE.MathUtils.damp(coverPage, pageTarget, 3.4, dt);
   world.setCoverPage(replay?.wide ? 1 : coverPage);
   if (cam.mode === "overview") world.frameSky(.5, .5, Math.max(1, innerWidth / innerHeight), Math.max(1, innerHeight / innerWidth));
+  world.setChapter(cam.mode === "focus" && !replay?.wide ? cam.focusId : null, replay || reduceMotion.matches ? 10 : dt);
   world.update(dt, time);
-  sound.tick(Number(life.answers.dashboard.play ?? 5) / 10);
+  sound.tick(twilight.active ? 1 - .74*twilight.position : Number(life.answers.dashboard.play ?? 5) / 10);
   updatePlayer(dt, time);
+  shared.uFeet.value.copy(traveler.group.position);
   updateCamera(dt, time);
   updateFocus();
   updateSeeThrough();

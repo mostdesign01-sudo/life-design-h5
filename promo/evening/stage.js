@@ -1,7 +1,8 @@
 // Served by render.py at /planet/main.js. Uses the game's models and the same lighting rig.
 import * as THREE from "three";
 import { createWorld, buildTraveler, surfaceRadius, POLE, SUN, R } from "./world.js";
-import { dirAt } from "./geo.js";
+import { dirAt, shared } from "./geo.js";
+import { createActing } from "./acting.js";
 import { TRAVELER_DROP } from "./props.js";
 let seed = 146;
 Math.random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -14,6 +15,8 @@ const T = buildTraveler();
 scene.add(T.group);
 const waitUntil = performance.now() + 15000;
 while (T.head.name !== "head" && performance.now() < waitUntil) await new Promise((r) => setTimeout(r, 45));
+const actor = { speed: 0, phase: 0, sitting: false };
+const act = createActing(T,actor,{land:-100,hop:-100},{matches:false});
 const V = THREE.Vector3,
   rad = THREE.MathUtils.degToRad;
 const toward = (a, b) => b.clone().addScaledVector(a, -b.dot(a)).normalize();
@@ -42,23 +45,20 @@ function setCamera(look, dir, up, view, y = 0.5, x = 0.5) {
   world.setFocus(1 - y, true);
 }
 function walk(dir, face, t, phase = 0, s = 0) {
+  actor.dir = dir;
+  actor.facing = face;
+  actor.phase = phase;
+  actor.speed = s * 2.1;
+  actor.sitting = false;
   T.group.position.copy(dir).multiplyScalar(surfaceRadius(dir) - 0.01);
   T.group.quaternion.setFromRotationMatrix(
     new THREE.Matrix4().makeBasis(new V().crossVectors(dir, face), dir, face),
   );
-  T.group.rotateX(-0.1 * s);
-  const swing = Math.sin(phase) * 0.8 * s;
-  T.legs.forEach((l, i) => l.rotation.set((i ? -1 : 1) * swing, 0, 0));
-  T.arms.forEach((a, i) => a.rotation.set((i ? 1 : -1) * swing * 0.74, 0, 0));
-  T.body.position.y = Math.abs(Math.sin(phase)) * 0.034 * s;
-  T.body.scale.set(1, 1 + Math.sin(t * 2.4) * 0.016, 1);
-  T.head.rotation.set(0.06 + 0.07 * Math.sin(t * 2), 0.19 * Math.sin(t * 1.75), 0.04 * Math.cos(t * 2));
-  T.charm.rotation.z = swing * 0.5 + Math.sin(t * 1.7) * 0.09;
-  T.scarf.rotation.z = 0.12 + 0.21 * swing + Math.sin(t * 1.9) * 0.08;
-  T.scarf.rotation.x = -0.13 - 0.16 * s;
-  T.eyes.forEach((e) => (e.scale.y = Math.sin(t * 2.8) > 0.988 ? 0.1 : 1));
+
 }
 function sit(t) {
+  actor.sitting = true;
+  actor.speed = 0;
   const bench = objects.bench.parts[0];
   bench.updateMatrixWorld(true);
   T.group.position.copy(bench.localToWorld(new V(0, -0.06 + (T.drop ?? TRAVELER_DROP), 0.07)));
@@ -174,6 +174,7 @@ function animate(i, t, dt) {
   world.setTargets(values);
   world.snap();
   world.setDiaryReady(i >= 6, i === 7);
+  world.setChapter(id,10);
   world.setCoverPage(obj ? 0 : 1);
   world.setBenchGaze(i === 3 ? 1 : 0);
   world.setVillageHorizon(i === 2, dt);
@@ -189,6 +190,8 @@ function animate(i, t, dt) {
       tree.visible = tree.position.angleTo(obj.dir) > 0.91;
   }
   pose(i, t);
+  act(dt, time, obj);
+  shared.uFeet.value.copy(T.group.position);
   return time;
 }
 window.film = {

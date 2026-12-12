@@ -250,28 +250,6 @@ def graphics(im, s, t, now, card, version):
         finish(im, card, t)
 
 
-def lantern_dusk(base):
-    # Isolate the yellow glass within the range of the lantern rig, before grading
-    # the surrounding sky and grass. The halo follows the actual moving bulbs.
-    h, w = base.shape[:2]
-    tiny = cv.resize(base, (270, 480), interpolation=cv.INTER_AREA)
-    mask = cv.inRange(tiny, (214, 205, 52), (255, 255, 157))
-    mask[:187, :] = mask[255:, :] = mask[:, 158:] = 0
-    aperture = cv.GaussianBlur(mask, (5, 5), 0.72)
-    glow = cv.GaussianBlur(mask, (0, 0), 5)
-    spill = cv.GaussianBlur(mask, (0, 0), 23)
-    y = np.arange(480)[:, None].astype(np.float32)
-    tint = (0.32 + 0.23 * (1 - y / 250).clip(0, 1))[:, :, None]
-    navy = np.array([19, 29, 70], np.float32)
-    cover = tint * (1 - aperture[:, :, None] / 255.0)
-    light = glow[:, :, None] * np.array([1.36, 0.82, 0.36], np.float32) + spill[
-        :, :, None
-    ] * np.array([4.25, 2.06, 0.16], np.float32)
-    mul = cv.resize(1 - cover, (w, h), interpolation=cv.INTER_LINEAR)
-    add = cv.resize(cover * navy + light, (w, h), interpolation=cv.INTER_LINEAR)
-    return np.clip(base * mul[:, :, None] + add, 0, 255).astype(np.uint8)
-
-
 def camera(raw, s, frame):
     path = raw / f"{s}-{frame:04}.jpg"
     im = cv.imread(str(path))
@@ -292,13 +270,13 @@ def scene(raw, version, now, still=False):
         s = CUT[j][0] if short else j
         if still:
             img = cv.cvtColor(cv.imread(str(raw / f"plate-{s}.jpg")), cv.COLOR_BGR2RGB)
-            return lantern_dusk(img) if s == 4 else img
+            return img
         dt = now - bounds[j]
         if short:
             _, lo, hi = CUT[j]
             dt = lo + dt * (hi - lo) / 2
         img = camera(raw, s, min(LENS[s] * FPS - 1, max(0, int(round(dt * FPS)))))
-        return lantern_dusk(img) if s == 4 else img
+        return img
 
     base = get(index)
     left = local

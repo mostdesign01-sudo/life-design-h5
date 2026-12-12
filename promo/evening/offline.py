@@ -25,6 +25,8 @@ js = subprocess.check_output(
     ],
     text=True,
 )
+assert "../assets/sky/afterglow.webp" in js
+js = js.replace("../assets/sky/afterglow.webp", "data:image/webp;base64," + base("assets/sky/afterglow.webp"))
 assert "../assets/character/traveler.glb" in js
 js = js.replace(
     "../assets/character/traveler.glb",

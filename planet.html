@@ -195,7 +195,7 @@
 
     body.is-intro .quest-card, body.is-intro #overviewBtn { visibility: hidden; }
     .obj-label.is-locked { background: rgba(255, 251, 244, 0.7); }
-    body.is-overview .obj-label { font-size: 11px; padding: 3px 8px; }
+    body.is-overview .obj-label { font-size: clamp(12px, 3.35vw, 13px); padding: 4px 8px; }
     body.is-overview .obj-label small { display: none; }
     .obj-label small { display: block; font-family: var(--font-body); font-size: 10.5px; font-weight: 500; letter-spacing: var(--tracking-wide); color: #5c5866; margin-top: 1px; padding-left: var(--tracking-wide); }
     .obj-label.is-done::before { content: "✓ "; color: var(--teal); }
@@ -492,6 +492,7 @@
       <ul class="quest-list" id="questList"></ul>
     </div>
     <div class="hud-actions">
+      <button class="icon-btn" id="sunsetBtn" type="button" aria-haspopup="dialog"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M2 15h20M5 18.5h14M9 22h6M6 15a6 6 0 1 1 12 0M12 2v3M3 6l2 2m16-2-2 2"/></svg>看晚霞</button>
       <button class="icon-btn" id="soundBtn" type="button" aria-pressed="true">声音 开</button>
       <button class="icon-btn" id="overviewBtn" type="button">看全貌</button>
       <a class="icon-btn hide-sm" href="./index.html">完整问卷</a>
@@ -543,6 +544,27 @@
     </div>
   </div>
 
+  <dialog id="twilight" aria-label="坐在长椅上看晚霞">
+    <button id="touchSky" type="button" aria-label="让一颗流星划过天空"></button>
+    <div class="sky-bar">
+      <button id="leaveSky" type="button" autofocus>‹　返回</button>
+      <button id="skySound" type="button" aria-pressed="true">声音 开</button>
+    </div>
+    <div class="sky-tools">
+      <div class="sky-dial">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1"/></svg>
+        <input type="range" id="skyTime" min="0" max="100" value="22" aria-label="从黄昏到星夜"/>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3c-9 4-6 18 3 18a9 9 0 0 0 9-8C14 17 7 11 9 3Z"/></svg>
+      </div>
+      <p id="skyHelp" aria-live="polite"></p>
+      <button type="button" id="saveSky">存为壁纸</button>
+    </div>
+    <section id="skyPreview" hidden aria-label="壁纸预览">
+      <img alt="背包旅人坐在长椅上，望向云海"/>
+      <p>可以长按图片保存到相册</p>
+      <div><button id="closePicture" type="button">继续看晚霞</button><a id="skyDownload" download="小星球-晚霞.png">下载壁纸</a></div>
+    </section>
+  </dialog>
   <section class="reel" id="reel" role="dialog" aria-modal="true" aria-label="重看旅程" hidden>
     <div class="reel-type" role="status" aria-atomic="true">
       <span id="reelIndex"></span>

@@ -11,9 +11,11 @@ const FinishShader = {
     uTexel: { value: new THREE.Vector2(1, 1) },
     uBlur: { value: 0.6 },
     uFocus: { value: 0.45 },
-    uSaturation: { value: 1.2 },
+    uSaturation: { value: 1.18 },
     uVignette: { value: 0.9 },
-    uContrast: { value: 1.14 },
+    uContrast: { value: 1.12 },
+    tGlow: { value: null },
+    uSpread: { value: 0 },
     tDepth: { value: null },
     uOutline: { value: 0 },
     uClip: { value: new THREE.Vector2(0.1, 600) },
@@ -41,7 +43,8 @@ const FinishShader = {
     uniform float uVignette;
     uniform float uTime;
     uniform float uContrast;
-    uniform sampler2D tDepth;
+    uniform sampler2D tDepth, tGlow;
+    uniform float uSpread;
     uniform float uOutline;
     uniform vec2 uClip;
     uniform vec4 uHole;
@@ -117,7 +120,16 @@ const FinishShader = {
       float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
       c = mix(vec3(l), c, uSaturation);
       float t = smoothstep(0.0, 0.9, l);
-      c *= mix(vec3(0.87, 0.89, 1.12), vec3(1.07, 1.0, 0.88), t);
+      c *= mix(vec3(0.91, 0.95, 1.16), vec3(1.08, 1.0, 0.91), t);
+      c += vec3(.004,.004,.012) * (1.-t);
+      if(uSpread>0.) {
+        vec2 stepUV = uTexel*uSpread;
+        vec3 light = texture2D(tGlow,vUv).rgb*.34;
+        light += (texture2D(tGlow,vUv+stepUV).rgb+texture2D(tGlow,vUv-stepUV).rgb
+          +texture2D(tGlow,vUv+vec2(stepUV.x,-stepUV.y)).rgb
+          +texture2D(tGlow,vUv+vec2(-stepUV.x,stepUV.y)).rgb)*.165;
+        c += light*vec3(.38,.26,.12);
+      }
       vec2 d = vUv - 0.5;
       c *= 1.0 - dot(d, d) * uVignette;
       // Static low-frequency grain reads as paper; keep it whisper-light so broad meadows stay smooth.
@@ -155,8 +167,30 @@ export function createPost(renderer, scene, hole) {
   });
   const quad = new FullScreenQuad(finish);
   const u = finish.uniforms;
+  // Two taps per axis at one eighth of the resolution. Keep detail in the
+  // full-size image and let only luminous surfaces bleed into the air.
+  const glow = new THREE.WebGLRenderTarget(1,1,{depthBuffer:false});
+  const gather = new FullScreenQuad(new THREE.ShaderMaterial({
+    uniforms: { tScene: {value:null}, pixel: {value:new THREE.Vector2()} },
+    vertexShader: `varying vec2 vUv;
+      void main(){vUv=uv; gl_Position=vec4(position,1.);}`,
+    fragmentShader: `
+      varying vec2 vUv;
+      uniform sampler2D tScene;
+      uniform vec2 pixel;
+      vec3 lightAt(vec2 q) {
+        vec3 v=texture2D(tScene,q).rgb;
+        return v*smoothstep(.63,.98,dot(v,vec3(.35,.55,.1)));
+      }
+      void main(){
+        vec2 a=pixel*1.7, b=a*vec2(-1.,1.);
+        vec3 light = lightAt(vUv+a)+lightAt(vUv-a)+lightAt(vUv+b)+lightAt(vUv-b);
+        gl_FragColor=vec4(light*.25,1.);
+      }`,
+    depthTest:false,depthWrite:false
+  }));
   let focusY = 0.45;
-  let outline = 0.7;
+  let outline = 0.34;
 
   return {
     get size() {
@@ -166,6 +200,7 @@ export function createPost(renderer, scene, hole) {
       width = Math.max(1, Math.round(w * pixelRatio));
       height = Math.max(1, Math.round(h * pixelRatio));
       target.setSize(width, height);
+      glow.setSize(Math.ceil(width/8),Math.ceil(height/8));
       u.uTexel.value.set(1 / width, 1 / height);
     },
     // Fewer samples on the lowest tier; the target is rebuilt because the count is fixed at creation.
@@ -193,6 +228,16 @@ export function createPost(renderer, scene, hole) {
     render(cam, time) {
       renderer.setRenderTarget(target);
       renderer.render(scene, cam);
+      if (samples >= 4) {
+        gather.material.uniforms.tScene.value = target.texture;
+        gather.material.uniforms.pixel.value.copy(u.uTexel.value);
+        renderer.setRenderTarget(glow);
+        gather.render(renderer);
+        u.tGlow.value = glow.texture;
+        u.uSpread.value = Math.max(4, height*.005);
+      } else {
+        u.uSpread.value = 0;
+      }
       renderer.setRenderTarget(null);
       u.tDiffuse.value = target.texture;
       u.tDepth.value = target.depthTexture;

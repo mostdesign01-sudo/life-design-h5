@@ -116,6 +116,7 @@ body.is-intro :focus-visible { outline-color: #ffe5ac; }
 .quest-list .is-current button { background: #efe3d2; font-weight: 650; }
 .obj-label { border-radius: 10px; border: 1px solid #fff7e7; box-shadow: 0 4px 14px #1b193844; }
 .obj-label:not(.is-far) { border-bottom: 2px solid var(--station, #88526b); }
+.obj-label.is-locked:not(.is-far) { background: #f9f1d9; color: #514455; }
 .obj-label.is-next { background: #ffdfa5; border-color: #ffedca; }
 .obj-label.is-next small { color: #504236; }
 .route-dock {
@@ -260,4 +261,45 @@ body.has-sheet .hud-top, body.has-sheet .hint { visibility: hidden; }
     65% { opacity: 1; }
     to { transform: none; }
   }
+}
+
+/* A quiet detour to the bench. All layers behind the native dialog stay inert. */
+body:not(.is-intro) #sunsetBtn { display:none; }
+#sunsetBtn { gap:7px; }
+#sunsetBtn svg { color:var(--gold,#ffda93); }
+.sit-link { position:absolute; right:40px; top:7px; min-height:44px; color:var(--station); border:0; padding:0 12px; cursor:pointer; font:500 14px var(--font-body); text-decoration:underline; text-underline-offset:4px; background:transparent; }
+.at-dusk :is(.intro,.hud-top,.labels,.route-dock,.sheet,.sheet-backdrop,.hint) { visibility:hidden!important; pointer-events:none!important; opacity:0!important; }
+#twilight {
+  --gold:#ffe1a7; padding:0; margin:0; width:100%; height:100%; max-width:100%; max-height:100%;
+  border:0; color:#fff6e3; background:linear-gradient(180deg,#10162e66,transparent 19%,transparent 65%,#101733d9 97%);
+  touch-action:none; overscroll-behavior:none;
+}
+#twilight::backdrop { background:transparent; }
+#twilight button,#twilight a { font:500 14px var(--font-body); color:inherit; min-height:44px; cursor:pointer; border:none; border-radius:40px; background:#111a3869; padding:0 18px; letter-spacing:.03em; }
+#twilight :focus-visible {outline-color:var(--gold);}
+#twilight #touchSky { position:absolute; inset:0; width:100%; height:100%; padding:0; border-radius:0; background:none; touch-action:none; }
+#twilight .sky-bar { position:absolute; top:calc(14px + max(var(--safe-top),var(--chrome-top))); left:16px; right:16px; display:flex; justify-content:space-between; pointer-events:none; }
+#twilight .sky-bar button {pointer-events:auto;}
+.sky-tools { position:absolute; bottom:calc(var(--safe-bottom) + clamp(16px,4.7vh,56px)); left:50%; width:min(84vw,390px); transform:translateX(-50%); text-align:center; }
+.sky-tools p { margin:3px auto 20px; font-size:13px; letter-spacing:.035em; text-shadow:0 1px 6px #15152d; }
+#twilight #saveSky { background:var(--gold); color:#242c43; min-width:138px; font-weight:600; }
+.sky-dial { display:flex; gap:13px; align-items:center; color:var(--gold); }
+.sky-dial svg { width:23px; height:23px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; }
+#skyTime { min-width:0; flex:1; width:auto; height:44px; background:linear-gradient(to right,#ffdd96 var(--amount),#ffffff66 var(--amount)) center/100% 3px no-repeat; margin:0; cursor:ew-resize; appearance:none; }
+#skyTime::-webkit-slider-thumb { appearance:none; width:21px; height:21px; border:2px solid #fff4d8; border-radius:50%; background:#ffc676; box-shadow:0 0 16px #ffbf6eab; }
+#skyPreview { position:absolute; inset:0; background:#10162eea; text-align:center; }
+#skyPreview:not([hidden]) { display:flex; flex-direction:column; justify-content:center; align-items:center; }
+#skyPreview img { width:auto; height:auto; max-width:92vw; max-height:min(73dvh,100dvh - 140px); border-radius:12px; box-shadow:0 12px 32px #060b2270; -webkit-touch-callout:default; user-select:auto; touch-action:auto; }
+#skyPreview p { font-size:13px; letter-spacing:.04em; color:#fff1d5; }
+#skyPreview>div {display:flex;gap:12px;align-items:center;}
+#skyPreview #skyDownload {display:flex;align-items:center; background:var(--gold); color:#192337; text-decoration:none;}
+#twilight:has(#skyPreview:not([hidden])) :is(.sky-bar,.sky-tools,#touchSky) {visibility:hidden;}
+@media(max-height:560px) {
+  .sky-tools { bottom:9px; display:flex; width:min(89vw,560px); align-items:center; gap:20px; }
+  .sky-dial { flex:1; }
+  .sky-tools p {display:none;}
+}
+@media(prefers-reduced-motion:no-preference) {
+  #twilight[open]::after {content:""; position:absolute; inset:0; background:#141c38; pointer-events:none; animation:open-sky .74s both;}
+  @keyframes open-sky {from{opacity:1}to{opacity:0}}
 }

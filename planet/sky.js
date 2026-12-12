@@ -91,6 +91,12 @@ const MOODS = {
 export function buildSky(renderer) {
   const uniforms = {
     uTop: { value: MOODS.day.top.clone() },
+    // The sky still works without the painted panorama or before its first decode.
+    uPaint: { value: null },
+    uPaintMix: { value: 0 },
+    uShot: { value: new THREE.Vector4(-1, 0, 0, 0) },
+    uMeteor: { value: new THREE.Vector3(.6,.9,-1) },
+    uFraming: { value: new THREE.Vector2(.5,.5) },
     uSkyUp: { value: new THREE.Vector3(0, 1, 0) },
     uMid: { value: MOODS.day.mid.clone() },
     uHorizon: { value: MOODS.day.horizon.clone() },
@@ -118,6 +124,15 @@ export function buildSky(renderer) {
     uAspect: { value: 1 },
     uFrame: { value: new THREE.Vector4(0.5, 0.5, 1, 1) }
   };
+  const painting = new THREE.TextureLoader().load(
+    new URL("../assets/sky/afterglow.webp", import.meta.url).href,
+    () => { uniforms.uPaintMix.value = 1; },
+    undefined,
+    () => { uniforms.uPaintMix.value = 0; }
+  );
+  painting.wrapS = THREE.MirroredRepeatWrapping;
+  painting.colorSpace = THREE.SRGBColorSpace;
+  uniforms.uPaint.value = painting;
   const material = new THREE.ShaderMaterial({
     uniforms,
     side: THREE.BackSide,
@@ -136,7 +151,11 @@ export function buildSky(renderer) {
       uniform vec3 uSkyUp, uTop, uMid, uHorizon, uBottom, uSunDir, uSunColor, uGlowColor, uCloudLit, uCloudShade;
       uniform float uSunPower, uSunAmount, uSunSize, uSunSoft, uGlow, uCover, uCloudShift, uVivid, uCoverPage;
       uniform sampler2D uCloudMap;
-      uniform vec4 uFrame;
+      uniform vec4 uFrame, uShot;
+      uniform vec2 uFraming;
+      uniform vec3 uMeteor;
+      uniform sampler2D uPaint;
+      uniform float uPaintMix;
       uniform float uSeat, uAspect;
 
       // A sky chart centered on the actual globe, independent of phone aspect ratio.
@@ -165,6 +184,97 @@ export function buildSky(renderer) {
         vec3 col = mix(night, air, windowLight);
         col += vec3(1.,.85,.59) * (stars(p*16.)*.55 + stars(p*33.+8.)*.23) * smoothstep(.08,.53,h);
         return col;
+      }
+      // Project the far paint around the actual lens. Its vanishing point follows
+      // film offsets; the nearer clouds and wind use separate, faster clocks.
+      vec3 paintSky(vec2 view, vec3 ray, vec3 fallback) {
+        float night = uShot.z;
+        float clock = max(uShot.x,0.);
+        float watch = step(0.,uShot.x);
+        float blue = smoothstep(.57,.99,clock);
+        float playSun = smoothstep(.05,.85,uSunAmount);
+        float warm = max(.04, smoothstep(.53,.86,uGlow));
+        float low = uFraming.y;
+        float spare = max(.24, 1.-low);
+        float rise = (view.y-low)/spare;
+        float dx = (view.x-uFraming.x)*uAspect;
+        float band = .13 + .76 * rise + uShot.y * .09;
+        float lane = mix(.41 + .19*ray.x + .17*ray.z, .58, uSeat);
+        float pan = lane + dx * min(.89,.32/spare) + .013 * sin(uCloudShift * 68.);
+        vec2 sampleAt = vec2(pan, clamp(band + .019*dx, .003, .997));
+        vec3 p = texture2D(uPaint, sampleAt).rgb;
+        vec3 cloud = texture2D(uCloudMap, vec2(.66*pan+uCloudShift, .21+rise*.25)).rgb;
+        float farLight = smoothstep(.43,.62,cloud.r) * smoothstep(.32,.66, rise);
+        p = p * vec3(1.,1.,.92) + vec3(.036,.032,.043) + farLight*vec3(.047,.034,.042);
+        float l = dot(p, vec3(.2126,.7152,.0722));
+        vec3 oc = vec3(.18,.225,.32) + l*vec3(.57,.57,.55) + cloud.r*.08;
+        vec3 day = mix(p, vec3(.225,.455,.74) + vec3(.61,.46,.24)*l, .43);
+        vec3 dusk = mix(p, vec3(.255,.11,.25) + p*vec3(1.,.82,.54), .35);
+        p = mix(day, dusk, warm);
+        p = mix(oc, p, smoothstep(.26,.98,uVivid));
+        p = mix(p, day*vec3(.62,1.04,1.19), uShot.y*.56);
+        vec3 late = vec3(.019,.029,.085) + pow(max(p,vec3(.0)),vec3(1.18))*vec3(.39,.27,.54);
+        late = mix(late,vec3(.012,.02,.047)+p*vec3(.043,.109,.25),blue);
+        p = mix(p, late, night);
+        p += vec3(.16,.06,.02)*smoothstep(.1,.4,clock)*(1.-smoothstep(.44,.86,clock))*exp(-8.*abs(.32-rise));
+        p += vec3(1.,.8,.52)*stars(vec2(pan,band*.52)*63.)*night*.82;
+        // The bench has its own solar disc and a glancing orange halo.
+        float sunY = mix(.30, .48-.56*clock,watch);
+        vec2 sunOffset = vec2(dx+min(.219,.218*uAspect),view.y-(low + spare*sunY));
+        float radius = length(sunOffset);
+        float size = min(.052, min(.098*uAspect,spare*.113));
+        playSun *= 1.-smoothstep(.42,.66,clock);
+        float flare = exp(-radius/max(.035,size*1.85));
+        p += vec3(.98,.36,.032)*flare*playSun*uSeat;
+        p += vec3(.25,.085,.01)*exp(-max(0., radius-size)*44.)*playSun*uSeat;
+        p += vec3(.31,.085,.0)*exp(-abs(sunOffset.y)*140.-abs(sunOffset.x)*8.)*playSun*uSeat;
+        p = mix(p,vec3(1.,.984,.68),playSun*uSeat*(1.-smoothstep(.96*size,size,radius)));
+        // Distant cloud line below the curvature falls into mist.
+        p = mix(p, mix(vec3(.475,.43,.553),vec3(.08,.082,.18),night),
+                .86*(1.-smoothstep(-.5,.02,rise)));
+        if (watch > .5) {
+          // Stars emerge at their own thresholds. Travel is in angular units.
+          vec2 q = vec2(dx,view.y);
+          float air = smoothstep(.38,.77,view.y);
+          float mist = texture2D(uCloudMap,q*vec2(.54,.33)+vec2(.3,.18)).r;
+          float river = exp(-abs(q.x-.48*q.y+.35+mist*.20)*7.);
+          float lights = stars(q*24.+3.)*1.8 + stars(q*63.)*.87;
+          p += (lights*vec3(1.,.86,.61) + vec3(.085,.10,.19)*river*mist*mist)
+              * smoothstep(.48,.96,clock) * air;
+          vec2 moon = vec2(dx-min(.19,.245*uAspect),view.y-.721);
+          float mr = min(.031,uAspect*.067);
+          float arc = (1.-smoothstep(mr-.001,mr,length(moon)))
+                      * smoothstep(mr*.95,mr,length(moon+vec2(.44,-.26)*mr));
+          p += vec3(.98,.88,.55)*(arc+.19*exp(-length(moon)*22.))*blue;
+          if (uMeteor.z >= 0. && uMeteor.z < 1.) {
+            float t = uMeteor.z;
+            vec2 dir = normalize(vec2(-1.,-.48));
+            vec2 point = (view - uMeteor.xy)*vec2(uAspect,1.);
+            float len = min(.57,.80*uAspect);
+            vec2 delta = point-dir*len*t;
+            float along = dot(delta,-dir);
+            float crossDist = abs(dot(delta, vec2(dir.y,-dir.x)));
+            float trail = step(0.,along)*exp(-along*20.-crossDist*664.);
+            float glow = exp(-length(delta)*142.);
+            p += vec3(1.,.81,.43)*(trail*1.65+glow*2.1+exp(-crossDist*165.-abs(along)*18.)*.28)
+                 *smoothstep(.0,.14,t)*(1.-smoothstep(.55,1.,t));
+          }
+        }
+        return mix(fallback,p, mix(.94,.995,blue));
+      }
+      vec3 coverSky(vec2 uv, vec3 fallback) {
+        vec2 p = (uv-uFrame.xy)*uFrame.zw;
+        float y = p.y+.062*p.x;
+        vec3 cloud = texture2D(uPaint, vec2(.5+p.x*.70+uCloudShift*.57,clamp(.352+y*.86,.003,.998))).rgb;
+        vec3 velvet = vec3(.027,.041,.079);
+        vec3 panel = mix(velvet, vec3(.041,.059,.125), smoothstep(-.58,.35,y));
+        float fading = smoothstep(-.434,-.195,y)*(1.-smoothstep(.29,.72,y));
+        float border = 1.-smoothstep(.57,.945,abs(p.x));
+        vec3 horizon = vec3(.029,.04,.077) + cloud * vec3(.99,.88,.79);
+        panel = mix(panel,horizon,fading*border);
+        float dust = stars(p*20.) + stars(p*46.+5.)*.38;
+        panel += vec3(1.,.78,.52)*dust*.59*smoothstep(.01,.45,y);
+        return mix(fallback,panel,.93);
       }
       varying vec3 vDir;
       varying vec4 vClip;
@@ -221,7 +331,13 @@ export function buildSky(renderer) {
           sunset = mix(sunset, vec3(1.,.96,.67), (1.0 - smoothstep(.108,.115,r)) * uSunAmount);
           col = mix(col, sunset, uSeat);
         }
-        if (uCoverPage > .001) col = mix(col, evening(.5 + .5 * screen), uCoverPage);
+        vec2 view = .5 + .5 * screen;
+        if (uPaintMix > .001 && uCoverPage < .999) col = mix(col, paintSky(view,d,col), uPaintMix);
+        if (uCoverPage > .001) {
+          vec3 cover = evening(view);
+          if (uPaintMix > .001) cover = mix(cover, coverSky(view,cover), uPaintMix);
+          col = mix(col, cover, uCoverPage);
+        }
         gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>
       }

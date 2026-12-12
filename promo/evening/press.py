@@ -17,7 +17,6 @@ from compose import (
     line,
     CREAM,
     GOLD,
-    lantern_dusk,
 )
 
 
@@ -59,8 +58,6 @@ def trails(im, cx, cy, r):
 
 def tall(plates, idx):
     im = Image.open(plates / f"plate-{idx}.jpg").convert("RGB")
-    if idx == 4:
-        im = Image.fromarray(lantern_dusk(np.asarray(im)))
     dust(im, idx + 1.4)
     return im
 
