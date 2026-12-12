@@ -91,6 +91,12 @@ const MOODS = {
 export function buildSky(renderer) {
   const uniforms = {
     uTop: { value: MOODS.day.top.clone() },
+    // The sky still works without the painted panorama or before its first decode.
+    uPaint: { value: null },
+    uPaintMix: { value: 0 },
+    uShot: { value: new THREE.Vector4(-1, 0, 0, 0) },
+    uMeteor: { value: new THREE.Vector3(.6,.9,-1) },
+    uFraming: { value: new THREE.Vector2(.5,.5) },
     uSkyUp: { value: new THREE.Vector3(0, 1, 0) },
     uMid: { value: MOODS.day.mid.clone() },
     uHorizon: { value: MOODS.day.horizon.clone() },
@@ -113,8 +119,20 @@ export function buildSky(renderer) {
     uCover: { value: 0.53 },
     uCloudShift: { value: 0 },
     uVivid: { value: 1 },
-    uCoverPage: { value: 0 }
+    uCoverPage: { value: 0 },
+    uSeat: { value: 0 },
+    uAspect: { value: 1 },
+    uFrame: { value: new THREE.Vector4(0.5, 0.5, 1, 1) }
   };
+  const painting = new THREE.TextureLoader().load(
+    new URL("../assets/sky/afterglow.webp", import.meta.url).href,
+    () => { uniforms.uPaintMix.value = 1; },
+    undefined,
+    () => { uniforms.uPaintMix.value = 0; }
+  );
+  painting.wrapS = THREE.MirroredRepeatWrapping;
+  painting.colorSpace = THREE.SRGBColorSpace;
+  uniforms.uPaint.value = painting;
   const material = new THREE.ShaderMaterial({
     uniforms,
     side: THREE.BackSide,
@@ -122,16 +140,144 @@ export function buildSky(renderer) {
     fog: false,
     vertexShader: /* glsl */`
       varying vec3 vDir;
+      varying vec4 vClip;
       void main() {
         vDir = normalize(position);
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        vClip = gl_Position;
       }
     `,
     fragmentShader: /* glsl */`
       uniform vec3 uSkyUp, uTop, uMid, uHorizon, uBottom, uSunDir, uSunColor, uGlowColor, uCloudLit, uCloudShade;
       uniform float uSunPower, uSunAmount, uSunSize, uSunSoft, uGlow, uCover, uCloudShift, uVivid, uCoverPage;
       uniform sampler2D uCloudMap;
+      uniform vec4 uFrame, uShot;
+      uniform vec2 uFraming;
+      uniform vec3 uMeteor;
+      uniform sampler2D uPaint;
+      uniform float uPaintMix;
+      uniform float uSeat, uAspect;
+
+      // A sky chart centered on the actual globe, independent of phone aspect ratio.
+      float stars(vec2 p) {
+        vec2 cell = floor(p);
+        vec3 r = fract(cell.xyx * vec3(.1031, .1030, .0973));
+        r += dot(r, r.yzx + 33.33);
+        vec3 seed = fract((r.xxy + r.yzz) * r.zyx);
+        float dist = length(fract(p) - .15 - .70 * seed.xy);
+        return (1.0 - smoothstep(.0, .035 + .048 * seed.z, dist)) * pow(seed.z, 5.0);
+      }
+      vec3 evening(vec2 uv) {
+        vec2 p = (uv - uFrame.xy) * uFrame.zw;
+        float h = p.y + .07 * p.x;
+        vec3 night = vec3(.044, .060, .090);
+        vec3 blue = mix(vec3(.050, .075, .12), vec3(.118, .19, .25), 1.0 - smoothstep(.2, .7, h));
+        vec3 air = mix(blue, vec3(.55, .34, .32), 1.0 - smoothstep(.03, .39, h));
+        air = mix(air, vec3(.98, .56, .29), 1.0 - smoothstep(.0, .20, abs(h)));
+        vec3 bank = texture2D(uCloudMap, vec2(.35 + p.x * .28 + uCloudShift, .56 + h * .62)).rgb;
+        float mist = smoothstep(.40, .66, bank.r) * (1.0 - smoothstep(.10, .50, abs(h)));
+        air = mix(air, mix(vec3(.18,.17,.29), vec3(.96,.73,.51), bank.g), mist * .82);
+        float edge = length(vec2(p.x, min(h, 0.) * .91));
+        float windowLight = (1.0 - smoothstep(.09, .56, -h)) * (1.0 - smoothstep(.39, .745, edge));
+        air = mix(vec3(dot(air, vec3(.24,.6,.16))) * vec3(.78,.89,1.), air, uVivid);
+        air = mix(air, air * vec3(1.23,.82,.75), smoothstep(.55,.85,uGlow));
+        vec3 col = mix(night, air, windowLight);
+        col += vec3(1.,.85,.59) * (stars(p*16.)*.55 + stars(p*33.+8.)*.23) * smoothstep(.08,.53,h);
+        return col;
+      }
+      // Project the far paint around the actual lens. Its vanishing point follows
+      // film offsets; the nearer clouds and wind use separate, faster clocks.
+      vec3 paintSky(vec2 view, vec3 ray, vec3 fallback) {
+        float night = uShot.z;
+        float clock = max(uShot.x,0.);
+        float watch = step(0.,uShot.x);
+        float blue = smoothstep(.57,.99,clock);
+        float playSun = smoothstep(.05,.85,uSunAmount);
+        float warm = max(.04, smoothstep(.53,.86,uGlow));
+        float low = uFraming.y;
+        float spare = max(.24, 1.-low);
+        float rise = (view.y-low)/spare;
+        float dx = (view.x-uFraming.x)*uAspect;
+        float band = .13 + .76 * rise + uShot.y * .09;
+        float lane = mix(.41 + .19*ray.x + .17*ray.z, .58, uSeat);
+        float pan = lane + dx * min(.89,.32/spare) + .013 * sin(uCloudShift * 68.);
+        vec2 sampleAt = vec2(pan, clamp(band + .019*dx, .003, .997));
+        vec3 p = texture2D(uPaint, sampleAt).rgb;
+        vec3 cloud = texture2D(uCloudMap, vec2(.66*pan+uCloudShift, .21+rise*.25)).rgb;
+        float farLight = smoothstep(.43,.62,cloud.r) * smoothstep(.32,.66, rise);
+        p = p * vec3(1.,1.,.92) + vec3(.036,.032,.043) + farLight*vec3(.047,.034,.042);
+        float l = dot(p, vec3(.2126,.7152,.0722));
+        vec3 oc = vec3(.18,.225,.32) + l*vec3(.57,.57,.55) + cloud.r*.08;
+        vec3 day = mix(p, vec3(.225,.455,.74) + vec3(.61,.46,.24)*l, .43);
+        vec3 dusk = mix(p, vec3(.255,.11,.25) + p*vec3(1.,.82,.54), .35);
+        p = mix(day, dusk, warm);
+        p = mix(oc, p, smoothstep(.26,.98,uVivid));
+        p = mix(p, day*vec3(.62,1.04,1.19), uShot.y*.56);
+        vec3 late = vec3(.019,.029,.085) + pow(max(p,vec3(.0)),vec3(1.18))*vec3(.39,.27,.54);
+        late = mix(late,vec3(.012,.02,.047)+p*vec3(.043,.109,.25),blue);
+        p = mix(p, late, night);
+        p += vec3(.16,.06,.02)*smoothstep(.1,.4,clock)*(1.-smoothstep(.44,.86,clock))*exp(-8.*abs(.32-rise));
+        p += vec3(1.,.8,.52)*stars(vec2(pan,band*.52)*63.)*night*.82;
+        // The bench has its own solar disc and a glancing orange halo.
+        float sunY = mix(.30, .48-.56*clock,watch);
+        vec2 sunOffset = vec2(dx+min(.219,.218*uAspect),view.y-(low + spare*sunY));
+        float radius = length(sunOffset);
+        float size = min(.052, min(.098*uAspect,spare*.113));
+        playSun *= 1.-smoothstep(.42,.66,clock);
+        float flare = exp(-radius/max(.035,size*1.85));
+        p += vec3(.98,.36,.032)*flare*playSun*uSeat;
+        p += vec3(.25,.085,.01)*exp(-max(0., radius-size)*44.)*playSun*uSeat;
+        p += vec3(.31,.085,.0)*exp(-abs(sunOffset.y)*140.-abs(sunOffset.x)*8.)*playSun*uSeat;
+        p = mix(p,vec3(1.,.984,.68),playSun*uSeat*(1.-smoothstep(.96*size,size,radius)));
+        // Distant cloud line below the curvature falls into mist.
+        p = mix(p, mix(vec3(.475,.43,.553),vec3(.08,.082,.18),night),
+                .86*(1.-smoothstep(-.5,.02,rise)));
+        if (watch > .5) {
+          // Stars emerge at their own thresholds. Travel is in angular units.
+          vec2 q = vec2(dx,view.y);
+          float air = smoothstep(.38,.77,view.y);
+          float mist = texture2D(uCloudMap,q*vec2(.54,.33)+vec2(.3,.18)).r;
+          float river = exp(-abs(q.x-.48*q.y+.35+mist*.20)*7.);
+          float lights = stars(q*24.+3.)*1.8 + stars(q*63.)*.87;
+          p += (lights*vec3(1.,.86,.61) + vec3(.085,.10,.19)*river*mist*mist)
+              * smoothstep(.48,.96,clock) * air;
+          vec2 moon = vec2(dx-min(.19,.245*uAspect),view.y-.721);
+          float mr = min(.031,uAspect*.067);
+          float arc = (1.-smoothstep(mr-.001,mr,length(moon)))
+                      * smoothstep(mr*.95,mr,length(moon+vec2(.44,-.26)*mr));
+          p += vec3(.98,.88,.55)*(arc+.19*exp(-length(moon)*22.))*blue;
+          if (uMeteor.z >= 0. && uMeteor.z < 1.) {
+            float t = uMeteor.z;
+            vec2 dir = normalize(vec2(-1.,-.48));
+            vec2 point = (view - uMeteor.xy)*vec2(uAspect,1.);
+            float len = min(.57,.80*uAspect);
+            vec2 delta = point-dir*len*t;
+            float along = dot(delta,-dir);
+            float crossDist = abs(dot(delta, vec2(dir.y,-dir.x)));
+            float trail = step(0.,along)*exp(-along*20.-crossDist*664.);
+            float glow = exp(-length(delta)*142.);
+            p += vec3(1.,.81,.43)*(trail*1.65+glow*2.1+exp(-crossDist*165.-abs(along)*18.)*.28)
+                 *smoothstep(.0,.14,t)*(1.-smoothstep(.55,1.,t));
+          }
+        }
+        return mix(fallback,p, mix(.94,.995,blue));
+      }
+      vec3 coverSky(vec2 uv, vec3 fallback) {
+        vec2 p = (uv-uFrame.xy)*uFrame.zw;
+        float y = p.y+.062*p.x;
+        vec3 cloud = texture2D(uPaint, vec2(.5+p.x*.70+uCloudShift*.57,clamp(.352+y*.86,.003,.998))).rgb;
+        vec3 velvet = vec3(.027,.041,.079);
+        vec3 panel = mix(velvet, vec3(.041,.059,.125), smoothstep(-.58,.35,y));
+        float fading = smoothstep(-.434,-.195,y)*(1.-smoothstep(.29,.72,y));
+        float border = 1.-smoothstep(.57,.945,abs(p.x));
+        vec3 horizon = vec3(.029,.04,.077) + cloud * vec3(.99,.88,.79);
+        panel = mix(panel,horizon,fading*border);
+        float dust = stars(p*20.) + stars(p*46.+5.)*.38;
+        panel += vec3(1.,.78,.52)*dust*.59*smoothstep(.01,.45,y);
+        return mix(fallback,panel,.93);
+      }
       varying vec3 vDir;
+      varying vec4 vClip;
       void main() {
         vec3 d = normalize(vDir);
         float h = dot(d, uSkyUp);
@@ -162,9 +308,36 @@ export function buildSky(renderer) {
 
         float g = dot(col, vec3(0.299, 0.587, 0.114));
         col = mix(vec3(g) * vec3(0.9, 0.92, 0.98), col, 0.35 + 0.65 * uVivid);
-        // The cover reads as a sheet; traveling restores the full sky.
-        vec3 page = mix(vec3(0.68, 0.59, 0.48), vec3(0.92, 0.83, 0.71), smoothstep(-0.52, 0.50, d.y));
-        col = mix(col, page, uCoverPage * 0.89);
+        // The local horizon can fall below the sky dome's cloud belt on the far slope.
+        // Fade in a high, wind-streaked layer there instead of a solid patch of ground haze.
+        vec2 screen = vClip.xy / vClip.w;
+        if (h < -.22 && uCoverPage < .999 && uSeat < .999) {
+          vec2 bank = texture2D(uCloudMap, screen * vec2(.17,.31) + vec2(.45+uCloudShift,.35)).rg;
+          vec3 layer = mix(uHorizon, uTop, smoothstep(.06,1.05,screen.y));
+          layer = mix(layer, mix(uCloudShade,uCloudLit,bank.g), .72 * smoothstep(.42,.64,bank.r));
+          col = mix(col, layer, .92 * (1. - smoothstep(-.56,-.22,h)));
+        }
+        // The seated view faces the setting sun. Keep its disc just above the local horizon.
+        if (uSeat > .001) {
+          vec2 delta = screen - vec2(-.42, .51);
+          float r = length(delta * vec2(max(uAspect, 1.), max(1./uAspect, 1.)));
+          vec3 gold = vec3(1.,.58,.23);
+          float bands = texture2D(uCloudMap, screen * vec2(.16,.38) + vec2(.42+uCloudShift,.36)).r;
+          float lit = smoothstep(.32, .62, bands);
+          vec3 sunset = mix(uMid, uTop, smoothstep(.33,.99,screen.y));
+          sunset = mix(sunset, uGlowColor, .62 * (1.0 - smoothstep(.18,.72,screen.y)));
+          sunset = mix(sunset, mix(uCloudShade, uCloudLit, lit), .46 * lit);
+          sunset += gold * .48 * exp(-r * 4.) * uSunAmount;
+          sunset = mix(sunset, vec3(1.,.96,.67), (1.0 - smoothstep(.108,.115,r)) * uSunAmount);
+          col = mix(col, sunset, uSeat);
+        }
+        vec2 view = .5 + .5 * screen;
+        if (uPaintMix > .001 && uCoverPage < .999) col = mix(col, paintSky(view,d,col), uPaintMix);
+        if (uCoverPage > .001) {
+          vec3 cover = evening(view);
+          if (uPaintMix > .001) cover = mix(cover, coverSky(view,cover), uPaintMix);
+          col = mix(col, cover, uCoverPage);
+        }
         gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>
       }

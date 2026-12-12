@@ -1,60 +1,51 @@
 import * as THREE from "three";
 import {
-  R, Y, POLE, PATH_ANGLE, SUN, WIND, shared, NOISE_GLSL, patchMaterial, seeThrough,
-  surfaceRadius, randomDir, yawToward
+  R, Y, POLE, PATH_ANGLE, SUN, WIND, shared, NOISE_GLSL, patchMaterial,
+  surfaceRadius, randomDir, yawToward, dirAt, rng
 } from "./geo.js";
 
+// A broad wash for the hills and smaller broken patches for turf and worn earth.
+// Work in radial coordinates so the paint never stretches at either pole.
 const GROUND_GLSL = /* glsl */`
   ${NOISE_GLSL}
+  uniform float uTime, uBreeze;
   vec3 meadowOf(float p) {
-    // Broad bands of sage and moss, not high-frequency detail, should read on a phone.
-    vec3 a = vec3(0.51, 0.57, 0.36);
-    vec3 b = vec3(0.37, 0.45, 0.29);
-    vec3 c = vec3(0.25, 0.36, 0.26);
+    vec3 a = vec3(0.46, 0.593, 0.211);
+    vec3 b = vec3(0.148, 0.376, 0.179);
+    vec3 c = vec3(0.055, 0.227, 0.202);
     return p < 0.5 ? mix(a, b, p * 2.0) : mix(b, c, (p - 0.5) * 2.0);
   }
   vec3 strawOf(float p) {
-    vec3 a = vec3(0.863, 0.773, 0.541);
-    vec3 b = vec3(0.749, 0.639, 0.416);
-    vec3 c = vec3(0.561, 0.498, 0.333);
-    return p < 0.5 ? mix(a, b, p * 2.0) : mix(b, c, (p - 0.5) * 2.0);
-  }
-  float fieldPatch(vec3 d) {
-    float v = sin(d.x * 2.0 + 0.7) * sin(d.y * 2.4 + 2.1) + 0.5 * sin(d.z * 3.0 + d.x * 1.5 + 0.4);
-    return clamp(0.5 + v * 0.49, 0.0, 1.0);
-  }
-  float fieldDetail(vec3 d) {
-    return 0.5 + 0.5 * sin(d.x * 6.5 + 0.3) * sin(d.y * 6.1 + 1.9) * sin(d.z * 6.9 + 0.8);
-  }
-  // Chord distance on the unit sphere: cheap and stable near the poles of each apron.
-  float chordTo(vec3 d, vec3 c) {
-    return length(d - c);
+    return mix(vec3(0.845, 0.676, 0.353), vec3(0.347, 0.301, 0.193), p);
   }
   vec3 groundColour(vec3 d, float health, vec4 aprons[6]) {
-    float p = fieldPatch(d);
-    float n = fieldDetail(d);
-    vec3 col = mix(strawOf(p), meadowOf(p), smoothstep(0.05, 0.6, health));
-    col += (n - 0.5) * 0.014;
-    // Keep only a broad, gentle colour drift so the meadow reads velvety instead of grainy.
-    // Overlapping broad washes, rather than sharp surface flecks.
-    float wash = smoothstep(0.28, 0.73, vnoise(d * 3.4));
-    col *= mix(vec3(0.91, 0.97, 1.02), vec3(1.08, 1.01, 0.91), wash);
-
-    float off = abs(acos(clamp(dot(d, vec3(${POLE.x.toFixed(5)}, ${POLE.y.toFixed(5)}, ${POLE.z.toFixed(5)})), -1.0, 1.0)) - ${PATH_ANGLE.toFixed(5)});
+    float meadow = smoothstep(0.05, 0.64, health);
+    float broad = vnoise(d * 4.4);
+    float wash = vnoise(d * 11.5);
     float verge = vnoise(d * 38.0);
-    float edge = 0.025 + (vnoise(d * 14.0) - 0.5) * 0.023 + (verge - 0.5) * 0.018;
-    float path = 1.0 - smoothstep(edge, edge + 0.032, off + (n - 0.5) * 0.004);
-    vec3 dirt = vec3(0.76, 0.61, 0.43) * (1.0 + (n - 0.5) * 0.04);
-    col = mix(col, dirt * mix(0.91, 1.04, verge), path);
+    float grain = vnoise(d * 91.0);
+    float band = mix(broad, wash, 0.41);
+    float patchTone = smoothstep(0.25, 0.76, band) * 0.58 + 0.21;
+    vec3 col = mix(strawOf(patchTone), meadowOf(patchTone), meadow);
+    col *= 0.84 + 0.19 * verge + 0.13 * grain;
+    // An arch of reflected light travels with the bending grass, even in the distance.
+    float phase = dot(d, vec3(7.4, 0.9, -5.1)) + wash * 1.8 - uTime * 1.73;
+    col += vec3(0.054, 0.039, 0.008) * smoothstep(0.49, 0.98, sin(phase)) * uBreeze;
+
+    float theta = acos(clamp(dot(d, vec3(${POLE.x.toFixed(5)}, ${POLE.y.toFixed(5)}, ${POLE.z.toFixed(5)})), -1.0, 1.0));
+    float off = abs(theta - ${PATH_ANGLE.toFixed(5)} + (wash - 0.5) * 0.035);
+    float edge = 0.027 + (wash - 0.5) * 0.022 + (verge - 0.5) * 0.021 + (grain - 0.5) * 0.012;
+    float path = 1.0 - smoothstep(edge, edge + 0.031, off);
+    vec3 clay = mix(vec3(0.493, 0.26, 0.139), vec3(0.894, 0.666, 0.378), 1.0 - smoothstep(0.002, 0.047, off));
+    clay *= 0.85 + 0.18 * verge + 0.12 * grain;
+    col = mix(col, clay, path);
 
     for (int i = 0; i < 6; i++) {
-      float dist = chordTo(d, aprons[i].xyz);
-      // Darken toward the prop instead of lightening: a bright disc under every object is what
-      // makes them read as stickers. Smooth dirt patch inside, soft AO skirt slightly wider.
-      float dirtK = 1.0 - smoothstep(aprons[i].w * 0.35, aprons[i].w, dist);
-      float rough = 0.94 + 0.08 * (n - 0.5);
-      col = mix(col, vec3(0.52, 0.41, 0.28) * rough, dirtK * 0.46);
-      col *= 1.0 - 0.20 * (1.0 - smoothstep(0.0, aprons[i].w * 1.15, dist));
+      float dist = length(d - aprons[i].xyz);
+      float r = aprons[i].w;
+      float dirtK = 1.0 - smoothstep(r * 0.35, r, dist);
+      col = mix(col, vec3(0.50, 0.33, 0.172), dirtK * 0.61);
+      col *= 1.0 - 0.25 * (1.0 - smoothstep(0.0, r * 1.15, dist));
     }
     return col;
   }
@@ -75,6 +66,8 @@ export function buildPlanet(aprons) {
   material.defines.TOON_GROUND = "";
   const uAprons = { value: aprons };
   patchMaterial(material, "ground", shader => {
+    shader.uniforms.uTime = shared.uTime;
+    shader.uniforms.uBreeze = shared.uBreeze;
     shader.uniforms.uHealth = shared.uHealth;
     shader.uniforms.uHaze = shared.uHaze;
     shader.uniforms.uBenchHaze = shared.uBenchHaze;
@@ -149,12 +142,12 @@ export function buildAtmosphere() {
   return { mesh, material };
 }
 
-const TUFT_H = 0.14;
+const TUFT_H = 0.185;
 
 // A soft velvet tuft rather than spiky needles: fewer, broader blades leaning gently downwind so
 // neighbouring tufts blend into one calm carpet instead of breaking up into pixel-wide stripes.
 function tuftGeometry() {
-  const blades = 7;
+  const blades = 6;
   const segs = 2;
   const positions = [];
   const indices = [];
@@ -163,14 +156,14 @@ function tuftGeometry() {
   const rand = (() => { let s = 7; return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; })();
   for (let b = 0; b < blades; b += 1) {
     const ba = (b / blades) * Math.PI * 2 + rand() * 0.45;
-    const br = 0.03 + 0.065 * Math.sqrt(rand());
+    const br = 0.024 + 0.082 * Math.sqrt(rand());
     const bx = Math.cos(ba) * br;
     const bz = Math.sin(ba) * br;
     const face = rand() * Math.PI;
     const lean = 0.03 + rand() * 0.015;
-    const h = TUFT_H * (0.86 + rand() * 0.14);
-    const w = 0.05;
-    const width = t => w * (1 - t * t * 0.72);
+    const h = TUFT_H * (0.67 + rand() * 0.48);
+    const w = 0.024 + .016 * rand();
+    const width = t => w * (1 - t * 0.89);
     const first = positions.length / 3;
     for (let row = 0; row <= segs; row += 1) {
       const t = row / segs;
@@ -180,7 +173,7 @@ function tuftGeometry() {
       const wz = Math.sin(face) * width(t);
       positions.push(bx - wx, y, z - wz, bx + wx, y, z + wz);
       normals.push(0, 1, 0, 0, 1, 0);
-      uvs.push(y / h, y / h, y / h, y / h);
+      uvs.push(b / blades, t, b / blades, t);
       if (row < segs) {
         const left = first + 2 * row;
         indices.push(left, left + 1, left + 3, left, left + 3, left + 2);
@@ -195,82 +188,74 @@ function tuftGeometry() {
   return geo;
 }
 
-function grassMaterial() {
+function grassMaterial(aprons) {
   const material = new THREE.MeshStandardMaterial({
-    roughness: 0.94,
-    metalness: 0,
+    roughness: 0.98,
     envMapIntensity: 0.18,
-    side: THREE.DoubleSide,
-    vertexColors: false
+    side: THREE.DoubleSide
   });
   material.defines.TOON_GROUND = "";
   patchMaterial(material, "grass", shader => {
     shader.uniforms.uTime = shared.uTime;
     shader.uniforms.uBreeze = shared.uBreeze;
+    shader.uniforms.uFeet = shared.uFeet;
     shader.uniforms.uHealth = shared.uHealth;
     shader.uniforms.uHaze = shared.uHaze;
     shader.uniforms.uBenchHaze = shared.uBenchHaze;
     shader.uniforms.uLimb = shared.uLimb;
-    shader.uniforms.uAprons = { value: shared._aprons || [] };
-    // Bind the same apron array the planet uses (filled by createWorld).
+    shader.uniforms.uAprons = { value: aprons };
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", `#include <common>\nuniform float uTime, uBreeze;\nvarying float vH;\nvarying float vWave;\nvarying vec3 vPlanetDir;`)
+      .replace("#include <common>", `#include <common>
+        uniform float uTime, uBreeze;
+        uniform vec3 uFeet;
+        varying vec3 vGrass;
+        varying vec3 vPlanetDir;`)
       .replace("#include <begin_vertex>", `#include <begin_vertex>
-        vH = clamp(position.y / ${TUFT_H.toFixed(3)}, 0.0, 1.0);
-        vec3 ip = vec3(0.0);
-        #ifdef USE_INSTANCING
-          ip = instanceMatrix[3].xyz;
-        #endif
+        vec3 ip = instanceMatrix[3].xyz;
         vPlanetDir = normalize(ip);
-        // Broad bands of wind roll downwind across the meadow; a slower cross swell keeps the
-        // fronts from reading as ruled lines.
-        vec3 windDir = vec3(${WIND.x.toFixed(4)}, ${WIND.y.toFixed(4)}, ${WIND.z.toFixed(4)});
-        float along = dot(ip, windDir);
-        float cross = dot(ip, vec3(0.31, 0.62, 0.72));
-        float wave = 0.5 + 0.5 * sin(along * 1.15 - uTime * 1.4 + 1.0 * sin(cross * 0.75 + uTime * 0.25));
-        wave = wave * wave * (3.0 - 2.0 * wave) * uBreeze;
-        vWave = wave;
-        transformed.z += (0.01 + 0.055 * wave) * vH * vH;
-        transformed.y -= 0.018 * wave * vH * vH;
-        // At the horizon the blades become smaller than a pixel against the sky.
-        // Shorten them smoothly at grazing angles, without thinning the visible meadow.
-        vec3 toEye = normalize(cameraPosition - ip);
-        float facingLawn = dot(vPlanetDir, toEye);
-        float silhouette = smoothstep(0.02, 0.28, facingLawn);
-        transformed.y *= mix(0.06, 1.0, silhouette);
-        transformed.z = mix(position.z, transformed.z, silhouette);`)
-      // A blade is shadowed where it stands, not where its tip happens to reach: sampled per
-      // vertex, a tree's shadow on the lawn broke up into a litter of lit tips and dark roots.
+        float phase = dot(ip, vec3(1.68, 0.20, -1.16)) + 0.94 * sin(ip.z * 2.03 + ip.y);
+        float wave = smoothstep(-0.61, 1.0, sin(phase + 0.81 - uTime * 1.73)) * uBreeze;
+        float h = uv.y;
+        float tip = h * h;
+        vec3 localRight = normalize(instanceMatrix[0].xyz);
+        vec3 localForward = normalize(instanceMatrix[2].xyz);
+        vec3 away = ip - uFeet;
+        float pressed = 1.0 - smoothstep(0.08, 0.48, length(away));
+        // Keep the turf rooted. Only the upper blades give way to the traveler.
+        transformed.xz += vec2(dot(away, localRight), dot(away, localForward)) * pressed * tip * 0.56;
+        transformed.z += (0.01 + 0.072 * wave) * tip;
+        transformed.y *= 1.0 - 0.21 * wave * h - 0.62 * pressed;
+        float facing = dot(vPlanetDir, normalize(cameraPosition - ip));
+        float silhouette = smoothstep(-0.04, 0.24, facing);
+        transformed.y *= mix(0.26, 1.0, silhouette);
+        transformed.y -= 0.014 * (1.0 - h);
+        vGrass = vec3(h, wave, uv.x);`)
       .replace("#include <shadowmap_vertex>", `
         #if defined( USE_SHADOWMAP ) && defined( USE_INSTANCING )
           worldPosition = modelMatrix * instanceMatrix * vec4(position.x, 0.01, position.z, 1.0);
         #endif
         #include <shadowmap_vertex>`);
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", `#include <common>\nuniform float uHealth;\nuniform vec3 uHaze;\nuniform float uBenchHaze;\nuniform float uLimb;\nuniform vec4 uAprons[6];\nvarying float vH;\nvarying float vWave;\nvarying vec3 vPlanetDir;\n${GROUND_GLSL}`)
+      .replace("#include <common>", `#include <common>
+        uniform float uHealth, uBenchHaze, uLimb;
+        uniform vec3 uHaze;
+        uniform vec4 uAprons[6];
+        varying vec3 vGrass;
+        varying vec3 vPlanetDir;
+        ${GROUND_GLSL}`)
       .replace("#include <color_fragment>", `#include <color_fragment>
         vec3 g = groundColour(normalize(vPlanetDir), uHealth, uAprons);
-        // Almost seamless with the ground in the troughs, lifting softly in warm sunlight where
-        // the breeze rolls past; fade tip contrast with distance so far blades never fizz.
-        // Shaded root to tinted tip, never bright to bright: a blade is a pixel or two wide on
-        // screen, so any lift in luminance turns into an isolated white speck that sparkles as
-        // the wind rolls the lawn. Tone and hue carry the texture instead.
-        vec3 rootC = g * 0.95;
-        vec3 tipC = g * vec3(1.0, 1.045, 0.965);
-        float distFade = 1.0 - smoothstep(16.0, 30.0, length(vViewPosition));
-        // Each tuft sits a little apart in tone from its neighbours: without that, a lawn lit by
-        // one flat normal reads as a single painted colour, with no grass in it at all.
-        // A smooth drift of tone across the meadow, never a per-tuft random value: at a distance
-        // a per-tuft value puts one brighter tuft next to a darker one and the lawn glitters.
-        float tuftTone = vnoise(normalize(vPlanetDir) * 9.0);
-        diffuseColor.rgb *= 0.975 + 0.05 * tuftTone;
-        diffuseColor.rgb = mix(rootC * (0.975 + 0.05 * tuftTone), tipC * (0.975 + 0.05 * tuftTone), vH * (0.5 + 0.4 * vWave) * distFade);`)
+        // Blue-green at the roots, soft yellow-green translucency at the tips.
+        float nearField = 1.0 - smoothstep(9.0, 30.0, length(vViewPosition));
+        float fill = vGrass.y * .58 + vGrass.z * .42;
+        vec3 rootC = g * vec3(.61, .78, .91);
+        vec3 tipC = g * vec3(1.14, 1.12, .97) + vec3(.142, .108, .024) * fill;
+        vec3 leaf = mix(rootC, tipC, vGrass.x);
+        diffuseColor.rgb = mix(g, leaf, mix(.22, 1.0, nearField));`)
       .replace("#include <opaque_fragment>", `#include <opaque_fragment>
         float facing = dot(normalize(vPlanetDir), normalize(cameraPosition));
         float shelf = 1.0 - smoothstep(uLimb + 0.02, uLimb + 0.16, facing);
         gl_FragColor.rgb = mix(gl_FragColor.rgb, uHaze, shelf * uBenchHaze * 0.62);`)
-      // Blades are two-sided, and the renderer flips the normal on a back face: half the lawn was
-      // being lit as if it faced the ground. Both sides take the ground's normal.
       .replace("#include <normal_fragment_begin>", `#include <normal_fragment_begin>
         normal = normalize(vNormal);`);
   });
@@ -280,16 +265,7 @@ function grassMaterial() {
 // Split tufts into chunks whose origins sit on an icosahedron, so the far side of the planet can
 // be frustum-culled without walking every instance.
 export function buildGrass(rand, blockers, { count, aprons }) {
-  const material = grassMaterial();
-  const patches = material.userData.patches;
-  patches.forEach(p => {
-    if (p.name !== "grass") return;
-    const inner = p.patch;
-    p.patch = shader => {
-      inner(shader);
-      shader.uniforms.uAprons = { value: aprons };
-    };
-  });
+  const material = grassMaterial(aprons);
 
   const chunkDirs = [];
   const ico = new THREE.IcosahedronGeometry(1, 1);
@@ -323,7 +299,7 @@ export function buildGrass(rand, blockers, { count, aprons }) {
       if (d.dot(center) < 0.55) continue;
       if (blockers.some(b => d.angleTo(b.dir) < b.radius + 0.04)) continue;
       if (Math.abs(d.angleTo(POLE) - PATH_ANGLE) < 0.032) continue;
-      const s = 0.9 + rand() * 0.25;
+      const s = 0.64 + rand() * 0.65;
       q.setFromUnitVectors(Y, d);
       q2.setFromEuler(e.set((rand() - 0.5) * 0.015, yawToward(d, WIND) + (rand() - 0.5) * 0.55, (rand() - 0.5) * 0.015));
       q.multiply(q2);
@@ -337,7 +313,7 @@ export function buildGrass(rand, blockers, { count, aprons }) {
   });
 
   return {
-    meshes: chunks,
+    meshes: [...chunks, pathStones(blockers), seedHeads(blockers)],
     material,
     setCount(ratio) {
       chunks.forEach(mesh => {
@@ -345,6 +321,110 @@ export function buildGrass(rand, blockers, { count, aprons }) {
       });
     }
   };
+}
+
+// Thin, half-buried patches of stone along the footpath. A separate seeded stream
+// keeps all existing trees, herbs and rocks in place when a pebble is adjusted.
+function pathStones(blockers) {
+  const random = rng(997);
+  const geo = new THREE.IcosahedronGeometry(1, 0);
+  const mat = new THREE.MeshStandardMaterial({ roughness: 1, envMapIntensity: .15 });
+  mat.defines.TOON_GROUND = "";
+  const stones = new THREE.InstancedMesh(geo, mat, 90);
+  const dummy = new THREE.Object3D();
+  const sand = new THREE.Color("#e7c396");
+  const cream = new THREE.Color("#f6dba8");
+  const clay = new THREE.Color("#b57c5d");
+  let written = 0;
+  for (let i = 0; i < 30; i++) {
+    const offset = (random() - .5) * 3;
+    const lon = (i + random()) * 12;
+    for (let j = 0; j < 3; j++) {
+      const angle = THREE.MathUtils.radToDeg(PATH_ANGLE) + offset + (random() - .5) * 1.35;
+      const dir = dirAt(angle, lon + j * 1.94);
+      if (blockers.some(item => dir.angleTo(item.dir) < item.radius * 1.07)) continue;
+      const r = (.054 + random() * .032) / (1 + j * .64);
+      dummy.position.copy(dir).multiplyScalar(surfaceRadius(dir) - .005);
+      dummy.quaternion.setFromUnitVectors(Y, dir);
+      dummy.rotateY(yawToward(dir, POLE) + random() - .5);
+      dummy.scale.set(r, r * .26, r * (1.34 + random() * .46));
+      dummy.updateMatrix();
+      stones.setMatrixAt(written, dummy.matrix);
+      stones.setColorAt(written, sand.clone().lerp(random() < .5 ? clay : cream, random() * .76));
+      written++;
+    }
+  }
+  stones.count = written;
+  stones.receiveShadow = true;
+  return stones;
+}
+
+// A few oat heads catch the light above the leaf line. Offset their swaying
+// tips along the wind projected into the tangent plane of each patch.
+function seedHeads(blockers) {
+  const mat = new THREE.MeshStandardMaterial({ roughness: 1, side: THREE.DoubleSide, vertexColors: true });
+  mat.defines.TOON_GROUND = "";
+  patchMaterial(mat, "oats", shader => {
+    shader.uniforms.uTime = shared.uTime;
+    shader.uniforms.uBreeze = shared.uBreeze;
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", `#include <common>
+        uniform float uTime, uBreeze;`)
+      .replace("#include <begin_vertex>", `#include <begin_vertex>
+        vec3 ip = instanceMatrix[3].xyz;
+        float phase = dot(ip, vec3(1.68, .20, -1.16)) + .94 * sin(ip.z * 2.03 + ip.y);
+        float wind = smoothstep(-.61,1.,sin(phase + .81 - uTime*1.73)) * uBreeze;
+        transformed.z += wind * position.y * position.y * .93;
+        transformed.y *= 1.0 - .18 * wind * position.y;`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <normal_fragment_begin>", `#include <normal_fragment_begin>
+        normal = normalize(vNormal);`);
+  });
+  const geo = new THREE.BufferGeometry();
+  const pos = [], colors = [], normals = [], indices = [];
+  const blade = new THREE.Color("#8eaa50");
+  const gold = new THREE.Color("#f9cd67");
+  const silk = new THREE.Color("#fff0ae");
+  // Two crossed, segmented ribbons keep the seed heads legible at all angles.
+  const profile = [
+    [0, .005, 0, blade], [.17, .004, .048, blade],
+    [.255, .005, .11, gold], [.30, .018, .15, gold], [.35, .001, .203, silk]
+  ];
+  for (const axis of [0, 1]) {
+    for (const [y, w, z, c] of profile) {
+      const n = pos.length / 3;
+      pos.push(-w * axis, y, z - w * (1 - axis), w * axis, y, z + w * (1 - axis));
+      colors.push(c.r, c.g, c.b, c.r, c.g, c.b);
+      normals.push(0, 1, 0, 0, 1, 0);
+      if (y > 0) indices.push(n - 2, n - 1, n, n - 1, n, n + 1);
+    }
+  }
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  geo.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
+  geo.setIndex(indices);
+
+  const seeds = new THREE.InstancedMesh(geo, mat, 200);
+  const random = rng(8399);
+  const pose = new THREE.Object3D();
+  let written = 0;
+  for (let i = 0; i < 25; i++) {
+    const center = dirAt(12 + random() * 48, i * 14.4 + 5);
+    for (let j = 0; j < 8; j++) {
+      const dir = randomDir(random).multiplyScalar(random() * .113).add(center).normalize();
+      if (blockers.some(item => dir.angleTo(item.dir) < item.radius + .027)) continue;
+      if (Math.abs(dir.angleTo(POLE) - PATH_ANGLE) < .051) continue;
+      pose.position.copy(dir).multiplyScalar(surfaceRadius(dir));
+      pose.quaternion.setFromUnitVectors(Y, dir);
+      pose.rotateY(yawToward(dir, WIND) + random() - .5);
+      pose.scale.setScalar(.7 + random() * .51);
+      pose.updateMatrix();
+      seeds.setMatrixAt(written++, pose.matrix);
+    }
+  }
+  seeds.count = written;
+  seeds.receiveShadow = true;
+  return seeds;
 }
 
 export function scatter(rand, count, blockers, geometry, material, {
@@ -376,16 +456,81 @@ export function scatter(rand, count, blockers, geometry, material, {
   return { mesh, dirs, max: placed };
 }
 
-export function flowerGeometry() {
-  const geo = new THREE.CircleGeometry(0.06, 20);
-  const pos = geo.attributes.position;
-  for (let i = 1; i < pos.count; i += 1) {
-    const a = Math.atan2(pos.getY(i), pos.getX(i));
-    const r = 0.06 * (0.62 + 0.38 * Math.abs(Math.cos(a * 2.5)));
-    pos.setXY(i, Math.cos(a) * r, Math.sin(a) * r);
+// Cupped petals, a raised pollen disc and two tapered leaves. All blossoms share
+// the existing single instanced draw and the score-driven flower count.
+export function flowerGeometry(material) {
+  const positions = [], uvs = [], indices = [];
+  const vertex = (x, y, z, tone, part) => {
+    positions.push(x, y, z);
+    uvs.push(tone, part);
+    return positions.length / 3 - 1;
+  };
+  // A pair of crossed stems, visible even when the flower faces away from us.
+  for (const a of [0, Math.PI / 2]) {
+    const dx = Math.cos(a) * .006, dz = Math.sin(a) * .006;
+    const j = vertex(-dx, -.012, -dz, 0, 0);
+    vertex(dx, -.012, dz, 0, 0);
+    vertex(.033 + dx, .222, dz, .48, 0);
+    vertex(.033 - dx, .222, -dz, .48, 0);
+    indices.push(j, j + 1, j + 2, j, j + 2, j + 3);
   }
-  geo.rotateX(-Math.PI / 2);
-  geo.translate(0, 0.095, 0);
+  for (const sign of [-1, 1]) {
+    const j = vertex(.017, .092, 0, .18, 0);
+    vertex(.05 * sign, .107, -.024, .43, 0);
+    vertex(.098 * sign, .167, -.009, 1, 0);
+    vertex(.061 * sign, .121, .02, .65, 0);
+    indices.push(j, j + 1, j + 2, j, j + 2, j + 3);
+  }
+  const petal = (a, r, h, t, part) => {
+    const u = r * Math.cos(a), v = r * Math.sin(a);
+    return vertex(.033 + u, .218 + h + v * .38, v, t, part);
+  };
+  const center = petal(0, 0, .022, 1, 2);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const j = petal(a, .008, .002, 0, 1);
+    petal(a - .55, .046, .01, .56, 1);
+    petal(a - .24, .076, .024, .94, 1);
+    petal(a + .21, .075, .027, 1, 1);
+    petal(a + .54, .05, .011, .67, 1);
+    indices.push(j, j + 1, j + 2, j, j + 2, j + 3, j, j + 3, j + 4);
+    const k = petal(a, .024, .011, 0, 2);
+    petal(a + Math.PI / 3, .024, .011, 0, 2);
+    indices.push(k, k + 1, center);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setIndex(indices);
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  const normals = new Float32Array(positions.length);
+  for (let i = 1; i < normals.length; i += 3) normals[i] = 1;
+  geo.setAttribute("normal", new THREE.BufferAttribute(normals, 3));
+  if (material) patchMaterial(material, "meadowBloom", shader => {
+    shader.uniforms.uTime = shared.uTime;
+    shader.uniforms.uBreeze = shared.uBreeze;
+    shader.uniforms.uFeet = shared.uFeet;
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", `#include <common>
+        uniform float uTime, uBreeze;
+        uniform vec3 uFeet;
+        varying vec2 vPetal;`)
+      .replace("#include <begin_vertex>", `#include <begin_vertex>
+        vPetal = uv;
+        vec3 ip = instanceMatrix[3].xyz;
+        float height = max(position.y, 0.0) / .23;
+        float wind = sin(dot(ip, vec3(1.68, .20, -1.16)) + 0.81 - uTime * 1.73);
+        vec3 flow = vec3(${WIND.x.toFixed(4)}, ${WIND.y.toFixed(4)}, ${WIND.z.toFixed(4)});
+        float wave = uBreeze * (.038 + .034 * wind);
+        transformed.xz += vec2(dot(flow, instanceMatrix[0].xyz),dot(flow, instanceMatrix[2].xyz)) * height * wave;
+        transformed.y *= .39 + .61 * smoothstep(.07, .33, length(ip - uFeet));`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\nvarying vec2 vPetal;")
+      .replace("#include <color_fragment>", `#include <color_fragment>
+        float t = vPetal.x;
+        if (vPetal.y < .5) diffuseColor.rgb = mix(vec3(.034, .124, .061),vec3(.228,.483,.111), t);
+        else if (vPetal.y < 1.5) diffuseColor.rgb *= mix(vec3(.89,.59,.44),vec3(1.24,1.39,1.44),t);
+        else diffuseColor.rgb = mix(vec3(.96,.34,.017),vec3(1.0,.73,.068),t);`);
+  });
   return geo;
 }
 

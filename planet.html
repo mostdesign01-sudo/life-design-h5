@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#141c44">
+  <meta name="theme-color" content="#17243c">
   <title>你的小星球 · 设计人生蓝图</title>
   <meta name="description" content="在一颗小星球上走一圈，用泉水、工坊、晚霞和双生灯照见你的健康、工作、娱乐与爱。设计人生蓝图的 3D 第一站。">
   <link rel="preload" href="./vendor/fonts/planet-serif-600.woff2" as="font" type="font/woff2" crossorigin>
@@ -37,7 +37,7 @@
       --warn: #e0475a;
       --teal: #1f9c8c;
       --gold: #f2b84b;
-      --night: #141c44;
+      --night: #17243c;
       --radius: 16px;
       --safe-top: env(safe-area-inset-top, 0px);
       /* Space the host app's own top controls occupy; set to 76px when embedded (?host=xhs). */
@@ -92,7 +92,7 @@
       background: var(--paper-solid);
       border-radius: var(--radius);
       padding: 10px 12px;
-      box-shadow: 0 10px 30px rgba(20, 10, 40, 0.25);
+      box-shadow: 0 5px 18px rgba(20, 10, 40, 0.14);
       max-width: 240px;
     }
 
@@ -164,7 +164,7 @@
       font-size: 13px;
       font-weight: 600;
       cursor: pointer;
-      box-shadow: 0 8px 24px rgba(20, 10, 40, 0.25);
+      box-shadow: 0 5px 18px rgba(20, 10, 40, 0.14);
       white-space: nowrap;
       text-decoration: none;
       color: var(--ink);
@@ -195,10 +195,10 @@
 
     body.is-intro .quest-card, body.is-intro #overviewBtn { visibility: hidden; }
     .obj-label.is-locked { background: rgba(255, 251, 244, 0.7); }
-    body.is-overview .obj-label { font-size: 11px; padding: 3px 8px; }
+    body.is-overview .obj-label { font-size: clamp(12px, 3.35vw, 13px); padding: 4px 8px; }
     body.is-overview .obj-label small { display: none; }
     .obj-label small { display: block; font-family: var(--font-body); font-size: 10.5px; font-weight: 500; letter-spacing: var(--tracking-wide); color: #5c5866; margin-top: 1px; padding-left: var(--tracking-wide); }
-    .obj-label.is-done::after { content: " ✓"; color: var(--teal); }
+    .obj-label.is-done::before { content: "✓ "; color: var(--teal); }
     /* The next unvisited stop breathes, so a first-time visitor knows where to go. */
     .obj-label.is-next { background: #fff; box-shadow: 0 0 0 0 rgba(201, 90, 38, 0.55); animation: nextPulse 1.8s ease-out infinite; }
     @keyframes nextPulse {
@@ -299,71 +299,21 @@
       from { opacity: 0; transform: translateY(10px); }
       to { opacity: 1; transform: none; }
     }
-    .sheet.is-open #sheetBody > * { animation: rise 0.45s both cubic-bezier(.2,.8,.2,1); }
-    .sheet.is-open #sheetBody > :nth-child(1) { animation-delay: 0.08s; }
-    .sheet.is-open #sheetBody > :nth-child(2) { animation-delay: 0.14s; }
-    .sheet.is-open #sheetBody > :nth-child(3) { animation-delay: 0.2s; }
-    .sheet.is-open #sheetBody > :nth-child(4) { animation-delay: 0.26s; }
-    .sheet.is-open #sheetBody > :nth-child(5) { animation-delay: 0.32s; }
-    .sheet.is-open #sheetBody > :nth-child(n+6) { animation-delay: 0.38s; }
+    .sheet.is-open:not(.is-print) #sheetBody > * { animation: rise 0.34s both cubic-bezier(.2,.8,.2,1); }
+    .sheet.is-open:not(.is-print) #sheetBody > :nth-child(1) { animation-delay: 0.025s; }
+    .sheet.is-open:not(.is-print) #sheetBody > :nth-child(2) { animation-delay: 0.065s; }
+    .sheet.is-open:not(.is-print) #sheetBody > :nth-child(3) { animation-delay: 0.1s; }
+    .sheet.is-open:not(.is-print) #sheetBody > :nth-child(4) { animation-delay: 0.135s; }
+    .sheet.is-open:not(.is-print) #sheetBody > :nth-child(5) { animation-delay: 0.16s; }
+    .sheet.is-open:not(.is-print) #sheetBody > :nth-child(n+6) { animation-delay: 0.18s; }
     @media (prefers-reduced-motion: reduce) {
-      .sheet.is-open #sheetBody > *, .intro h1, .intro p, .intro .btn-primary { animation: none; }
+      .sheet.is-open:not(.is-print) #sheetBody > *, .intro h1, .intro p, .intro .btn-primary { animation: none; }
     }
 
-    .sheet-grip { width: 40px; height: 4px; border-radius: 4px; background: var(--line); margin: -6px auto 12px; }
-    /* Kicker: a short rule and spaced small caps-style label, the one decorative device in the sheet. */
-    .sheet-kicker { display: flex; align-items: center; gap: 8px; font-size: var(--text-xs); font-weight: 600; color: var(--accent-dark); letter-spacing: var(--tracking-wide); }
-    .sheet-kicker::before { content: ""; width: 18px; height: 1.5px; background: currentColor; border-radius: 1px; }
-    .sheet-title { font-family: var(--font-display); font-weight: 600; font-size: var(--text-lg); line-height: 1.4; letter-spacing: 0.02em; margin: 10px 0 10px; text-wrap: balance; }
-    .sheet p, .reaction { text-wrap: pretty; }
-    .sheet-actions.is-sticky { box-shadow: 0 -10px 16px -8px rgba(35, 29, 43, 0.12); position: sticky; bottom: calc(-1 * (var(--safe-bottom) + 18px)); background: var(--paper-solid); padding: 12px 0 calc(var(--safe-bottom) + 18px); margin-bottom: calc(-1 * (var(--safe-bottom) + 18px)); z-index: 1; }
-    .sheet-story { font-size: 14px; line-height: 1.85; color: var(--muted); margin: 0 0 18px; }
+
+    .sheet-title { font-family:var(--font-display); font-weight:600; text-wrap:balance; }
+    .sheet p { text-wrap:pretty; }
     .sheet-question { font-size: var(--text-md); font-weight: 600; line-height: 1.6; margin: 0 0 12px; }
-
-    .score-row { display: flex; align-items: center; gap: 14px; margin-bottom: 4px; }
-
-    .score-row input[type="range"] {
-      flex: 1;
-      height: 36px;
-      -webkit-appearance: none;
-      appearance: none;
-      background: transparent;
-    }
-    .score-row input[type="range"]::-webkit-slider-runnable-track { height: 8px; border-radius: 8px; background: linear-gradient(90deg, var(--accent) var(--fill, 50%), #eadfd1 var(--fill, 50%)); }
-    .score-row input[type="range"]::-moz-range-track { height: 8px; border-radius: 8px; background: #eadfd1; }
-    .score-row input[type="range"]::-moz-range-progress { height: 8px; border-radius: 8px; background: var(--accent); }
-    .score-row input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; margin-top: -9px; border-radius: 50%; background: var(--accent); border: 4px solid #fff; box-shadow: 0 2px 8px rgba(35, 29, 43, 0.25); }
-    .score-row input[type="range"]::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; background: var(--accent); border: 4px solid #fff; box-shadow: 0 2px 8px rgba(35, 29, 43, 0.25); }
-
-    .score-num {
-      min-width: 64px;
-      text-align: right;
-      font-family: var(--font-display);
-      font-size: 40px;
-      font-weight: 600;
-      line-height: 1;
-      color: var(--accent-dark);
-      font-variant-numeric: tabular-nums;
-    }
-    .score-num::after { content: "/10"; font-size: 13px; color: var(--muted); margin-left: 2px; letter-spacing: 0.04em; }
-
-    .score-scale { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-bottom: 14px; }
-
-    .sheet textarea {
-      width: 100%;
-      min-height: 110px;
-      border: 1.5px solid var(--line);
-      border-radius: 12px;
-      padding: 12px;
-      font: inherit;
-      font-size: 15px;
-      line-height: 1.6;
-      resize: vertical;
-      background: #fff;
-      color: var(--ink);
-    }
-
-    .sheet textarea:focus { outline: 2px solid rgba(232, 116, 59, 0.4); border-color: var(--accent); }
 
     .sheet-warn { color: var(--warn); font-size: 13px; margin: 8px 0 0; min-height: 1em; }
 
@@ -388,21 +338,6 @@
     .btn-ghost { background: rgba(35, 29, 43, 0.06); color: var(--ink); }
     .btn:disabled { opacity: 0.5; cursor: default; }
 
-    /* The planet's reply reads like a quoted note: a thin accent rule instead of a filled box. */
-    .reaction {
-      border-left: 2px solid var(--accent);
-      padding: 2px 0 2px 14px;
-      font-size: var(--text-md);
-      line-height: 1.85;
-      color: var(--ink);
-      margin: 4px 0 8px;
-    }
-
-    .radar { display: grid; gap: 8px; margin: 12px 0 4px; }
-    .radar-row { display: grid; grid-template-columns: 64px 1fr 42px; align-items: center; gap: 8px; font-size: 13px; }
-    .radar-bar { height: 8px; border-radius: 8px; background: rgba(35, 29, 43, 0.08); overflow: hidden; }
-    .radar-bar span { display: block; height: 100%; border-radius: 8px; }
-
     .coach {
       margin-top: 12px;
       border: 1.5px dashed rgba(31, 156, 140, 0.5);
@@ -420,44 +355,9 @@
     .coach-reply label { font-size: 13px; font-weight: 700; }
     .sheet .coach-reply textarea { min-height: 72px; }
 
-    .postcard-wrap { text-align: center; }
-    .postcard-wrap img { width: 100%; border-radius: 14px; box-shadow: 0 10px 30px rgba(20, 10, 40, 0.25); }
-    /* The card is set down on the table rather than simply appearing. */
-    @keyframes cardDrop {
-      from { opacity: 0; transform: translateY(26px) rotate(-3deg) scale(0.94); }
-      to { opacity: 1; transform: none; }
-    }
-    @media (prefers-reduced-motion: no-preference) {
-      .sheet.is-open .postcard-wrap img { animation: cardDrop 0.8s 0.25s both cubic-bezier(.2,.9,.25,1.05); }
-    }
-    .btn-text { display: block; margin: 6px auto 0; border: 0; background: none; min-height: 40px; padding: 0 12px; font-size: 13px; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
-
     .next-planets { list-style: none; padding: 0; margin: 14px 0 0; display: grid; gap: 6px; }
     .next-planets li { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; padding: 8px 10px; border-radius: 10px; background: rgba(35, 29, 43, 0.04); }
     .next-planets span:last-child { color: var(--muted); }
-
-    .intro {
-      position: fixed;
-      inset: 0;
-      z-index: 10;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: flex-end;
-      padding: 24px 20px calc(var(--safe-bottom) + 40px);
-      text-align: center;
-      color: #3f4b73;
-      background: linear-gradient(180deg, rgba(255, 246, 238, 0) 50%, rgba(255, 246, 238, 0.96) 66%, #fff6ee 100%);
-      transition: opacity 0.6s;
-    }
-
-    .intro.is-hidden { opacity: 0; pointer-events: none; }
-    .intro-kicker { font-size: var(--text-xs); letter-spacing: 0.24em; padding-left: 0.24em; color: #6a6f8c; margin-bottom: 10px; animation: rise 0.7s 0.4s both cubic-bezier(.2,.8,.2,1); }
-    .intro h1 { font-family: var(--font-display); font-size: var(--text-xl); margin: 0 0 14px; letter-spacing: 0.2em; padding-left: 0.2em; font-weight: 600; animation: rise 0.7s 0.5s both cubic-bezier(.2,.8,.2,1); }
-    .intro p { margin: 0 0 26px; line-height: 1.95; font-size: 14px; max-width: 360px; color: #4d5778; animation: rise 0.7s 0.65s both cubic-bezier(.2,.8,.2,1); }
-    .intro .btn-primary { animation: rise 0.7s 0.8s both cubic-bezier(.2,.8,.2,1); }
-    .intro .btn-primary { flex: none; min-width: 180px; min-height: 52px; font-size: 16px; letter-spacing: 0.4em; padding-left: calc(18px + 0.4em); border-radius: 999px; }
-    .intro small { margin-top: 14px; font-size: var(--text-xs); letter-spacing: 0.16em; color: #4a5272; line-height: 1.6; max-width: 360px; }
 
     .loading {
       position: fixed;
@@ -503,11 +403,11 @@
 </head>
 <body class="is-intro">
   <canvas id="scene" aria-label="你的小星球 3D 场景"></canvas>
-  <div class="labels" id="labels"></div>
+  <div class="labels" id="labels" aria-hidden="true"></div>
 
   <div class="hud-top">
     <div class="quest-card" id="questCard">
-      <button class="quest-head" id="questHead" type="button" aria-expanded="true">
+      <button class="quest-head" id="questHead" type="button" aria-expanded="true" aria-controls="questList">
         <span class="quest-title" id="questTitle">星球巡礼</span>
         <span class="quest-count" id="questCount">0 / 6</span>
       </button>
@@ -515,6 +415,7 @@
       <ul class="quest-list" id="questList"></ul>
     </div>
     <div class="hud-actions">
+      <button class="icon-btn" id="sunsetBtn" type="button" aria-haspopup="dialog"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M2 15h20M5 18.5h14M9 22h6M6 15a6 6 0 1 1 12 0M12 2v3M3 6l2 2m16-2-2 2"/></svg>看晚霞</button>
       <button class="icon-btn" id="soundBtn" type="button" aria-pressed="true">声音 开</button>
       <button class="icon-btn" id="overviewBtn" type="button">看全貌</button>
       <a class="icon-btn hide-sm" href="./index.html">完整问卷</a>
@@ -528,30 +429,74 @@
 
   <div class="sheet-backdrop" id="sheetBackdrop"></div>
   <section class="sheet" id="sheet" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
-    <div class="sheet-grip"></div>
+    <button class="sheet-close" type="button" aria-label="关闭"></button>
     <div id="sheetBody"></div>
   </section>
 
   <div class="intro" id="intro">
-    <svg class="intro-constellation" viewBox="0 0 480 460" aria-hidden="true" focusable="false">
-      <g fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round">
-        <path opacity=".5" stroke-dasharray="2 5" d="M72 253C40 275 32 293 48 306c41 31 239 4 342-66 50-34 47-55 17-62"/>
-        <path d="M112 110v14m-7-7h14m255 4v18m-9-9h18"/>
-        <circle cx="87" cy="175" r="2"/><circle cx="395" cy="273" r="2"/><circle cx="296" cy="83" r="1.5"/>
-      </g>
-    </svg>
-    <div class="intro-panel">
-      <div class="intro-edition"><span class="intro-kicker">设计人生 · 星球手记</span><span class="intro-index">01 / 06</span></div>
+    <div class="masthead">
+      <svg viewBox="0 0 36 36" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.45" aria-hidden="true">
+        <circle cx="17" cy="19" r="11"/><path d="M6 19C-9 33 22 25 32 14Q35 10 28 12M26 2Q26 6 22 6Q26 6 26 10Q26 6 30 6Q26 6 26 2Z"/>
+      </svg>设计人生
+    </div>
+    <header class="intro-title">
+      <div class="intro-edition"><span class="intro-kicker">星球邮局</span><span class="intro-index"></span></div>
       <h1>你的小星球</h1>
-      <p>绕自己的星球走一圈，看看此刻最想照看哪一处。最后，带走一张明信片。</p>
-      <ul class="intro-stops" aria-label="四个地标"><li>泉水 · 健康</li><li>工坊 · 工作</li><li>晚霞 · 娱乐</li><li>双生灯 · 爱</li></ul>
+    </header>
+    <div class="sky-window" aria-hidden="true">
+      <svg class="star-trail" viewBox="0 0 400 400" fill="none" stroke="#ffdfa6" stroke-linecap="round">
+        <path d="M40 194C-44 261 -5 315 62 286M370 202C436 136 376 106 334 124" stroke-dasharray="1 5" opacity=".7"/>
+        <path d="M25 210C-27 274 13 295 81 287M384 187C417 134 377 121 343 124" opacity=".5"/>
+        <g fill="#ffe6ac" stroke="none"><path d="M47 77Q48 92 58 93Q48 94 47 109Q46 94 36 93Q46 92 47 77M332 332Q333 343 341 344Q333 345 332 356Q331 345 323 344Q331 343 332 332M349 30Q350 38 356 39Q350 40 349 48Q348 40 342 39Q348 38 349 30"/>
+        <circle cx="31" cy="283" r="3"/><circle cx="364" cy="125" r="2.5"/><circle cx="64" cy="78" r="2"/></g>
+      </svg>
+    </div>
+    <div class="intro-panel">
+      <p>背包里，有一张空白明信片。<br>沿着小路，把今天寄给明天的自己。</p>
+      <ul class="intro-stops" aria-label="四个地标">
+        <li><svg viewBox="0 0 32 32"><path d="M16 2C12 9 8 13 8 17a8 8 0 0 0 16 0c0-4-4-8-8-15ZM12 17q0 3 3 4M6 22C-8 31 40 31 26 22"/></svg>健康</li>
+        <li><svg viewBox="0 0 32 32"><path d="m11 15-2 14h14l-2-14M16 13 6 7l4-4 6 10 6-10 4 4-10 6 10 6-4 4-6-10-6 10-4-4 10-6ZM15 29v-4h2v4M6 29h20"/></svg>工作</li>
+        <li><svg viewBox="0 0 32 32"><path d="M2 20h28M8 20a8 8 0 1 1 16 0M16 4v4M5 9l3 3m19-3-3 3M6 24h20m-14 4h8"/></svg>娱乐</li>
+        <li><svg viewBox="0 0 32 32"><path d="M2 8Q16 18 30 8M8 11v5m-3 0h6v8H5zm3 8v3m16-16v3m-3 0h6v8h-6zm3 8v3M16 2v6m-3-3h6"/></svg>爱</li>
+      </ul>
       <div class="intro-actions">
         <button class="btn btn-primary" id="startBtn" type="button">带我去第一站</button>
         <button class="btn btn-ghost" id="freeExploreBtn" type="button">自由探索</button>
       </div>
-      <small>约 3 分钟 · 6 个小站 · 可以随时回来</small>
+      <small>约 3 分钟 · 6 个小站 · 可随时回来</small>
     </div>
   </div>
+
+  <dialog id="twilight" aria-label="坐在长椅上看晚霞">
+    <button id="touchSky" type="button" aria-label="让一颗流星划过天空"></button>
+    <div class="sky-bar">
+      <button id="leaveSky" type="button" autofocus>‹　返回</button>
+      <button id="skySound" type="button" aria-pressed="true">声音 开</button>
+    </div>
+    <div class="sky-tools">
+      <div class="sky-dial">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1"/></svg>
+        <input type="range" id="skyTime" min="0" max="100" value="22" aria-label="从黄昏到星夜"/>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3c-9 4-6 18 3 18a9 9 0 0 0 9-8C14 17 7 11 9 3Z"/></svg>
+      </div>
+      <p id="skyHelp" aria-live="polite"></p>
+      <button type="button" id="saveSky">存为壁纸</button>
+    </div>
+    <section id="skyPreview" hidden aria-label="壁纸预览">
+      <img alt="背包旅人坐在长椅上，望向云海"/>
+      <p>可以长按图片保存到相册</p>
+      <div><button id="closePicture" type="button">继续看晚霞</button><a id="skyDownload" download="小星球-晚霞.png">下载壁纸</a></div>
+    </section>
+  </dialog>
+  <section class="reel" id="reel" role="dialog" aria-modal="true" aria-label="重看旅程" hidden>
+    <div class="reel-type" role="status" aria-atomic="true">
+      <span id="reelIndex"></span>
+      <p id="reelCaption"></p>
+    </div>
+    <div class="reel-fade" id="reelFade" aria-hidden="true"></div>
+    <div class="reel-track" aria-hidden="true"><i id="reelProgress"></i></div>
+    <button class="icon-btn" id="reelExit" type="button">结束回放</button>
+  </section>
 
   <div class="loading" id="loading"><div class="loading-body">正在靠近你的星球…<br><a class="fallback-entry" href="./index.html">改用简洁问卷版</a></div></div>
   <script>

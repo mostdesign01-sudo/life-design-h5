@@ -1,60 +1,63 @@
 import * as THREE from "three";
 import { createWorld, buildTraveler, surfaceRadius, POLE, SUN, R } from "./world.js";
-import { dirAt } from "./geo.js";
-import { TRAVELER_DROP } from "./props.js";
+import { dirAt, shared } from "./geo.js";
 import {
   loadLifeState, saveLifeState, loadPlanetState, savePlanetState,
   markCompleted, classifyProblem, coreProblemSignature, requestCoreProblemCoach, getSavedCoreProblemCoach, storeCoreProblemCoach, dashboardItems, hasRiskSignal, SUPPORT_TEXT
 } from "./state.js";
 import { createSound } from "./sound.js";
+import { turnCamera, createMotes } from "./motion.js";
+import { createTwilight } from "./twilight.js";
+import { createLetter, postSpot } from "./letter.js";
+import { editions, preparePrint } from "./postcard.js";
+import { createActing } from "./acting.js";
 
 const SCORE_SCENES = {
   spring: {
     key: "health",
     kicker: "泉水 · 健康",
-    title: "这是星球上唯一的泉眼。",
-    story: "身体、情绪、心理都好的时候，泉水是清的；透支久了，它会慢慢变浑，周围的草也会跟着发黄。",
-    question: "你的健康现在有几分？",
+    title: "这周，身体还好吗？",
+    story: "想想这几晚的睡眠，和早晨醒来时的精神。",
+    observation: ["泉水有些浑了", "水面泛起涟漪", "泉水清得见底"],
     reactions: [
-      "泉水有些浑了。身体和情绪在用自己的方式提醒你：先别透支。",
-      "泉水还在流，只是不太清。照看它不需要大工程，需要几个固定的小动作。",
-      "泉水很清。这是你的底盘，别因为别的事忙起来就把它抽干。"
+      "今晚，能不能给自己留半小时，早点躺下休息？",
+      "最近做了哪件小事，让身体舒服了一点？",
+      "最近哪个小习惯让你精神很好？\n明天也给它留点时间吧。"
     ]
   },
   workshop: {
     key: "work",
     kicker: "工坊 · 工作",
-    title: "星球上有一间小工坊。",
-    story: "风叶转着，窗边亮着一盏灯。想想最近的工作：每天投入的力气，有多少又回到了你身上？",
-    question: "你的工作仪表盘有几分？",
+    title: "工作让你有成就感吗？",
+    story: "忙完一天，有哪一刻觉得自己的付出很值得？",
+    observation: ["风叶转得有点急", "风叶正迎风转动", "风叶慢了下来"],
     reactions: [
-      "今天风叶转得有点急。灯还亮着。要是能少扛一件事，你想先放下哪一件？",
-      "有些事耗力，也有些事值得。最近哪一刻，让你觉得这份工作还有意思？",
-      "烟囱只冒着一缕白烟，窗里是暖光。工作正在给你能量，而不只是拿走它。"
+      "如果今天能少扛一件事，你想放下哪一件？",
+      "忙完这一周，哪个瞬间值得再来一次？",
+      "想起一件做得很漂亮的事了吗？\n给当时的自己留句夸奖吧。"
     ]
   },
   bench: {
     key: "play",
     kicker: "晚霞长椅 · 娱乐",
-    title: "这条长椅，只用来发呆。",
-    story: "坐下来，什么都不做，看一会儿天。娱乐是纯粹为了快乐的事：不为效率，不为成长，也不为证明什么。",
-    question: "最近，纯粹为了快乐的时间有几分？",
+    title: "最近，玩得开心吗？",
+    story: "上次只因为喜欢就去做一件事，是什么时候？",
+    observation: ["云层遮住了太阳", "阳光透过了云层", "晚霞铺满了天空"],
     reactions: [
-      "最近几乎没有为快乐留出时间。娱乐不是奖励，是燃料。",
-      "偶尔能坐下来看看天。试着把它从“有空再说”挪进日程里。",
-      "你知道怎样让自己快乐。这是很稀缺的能力，别把它让给忙碌。"
+      "有没有一件一直想做的趣事，被你留给了「下次」？",
+      "下次再有一小段空闲，你想怎么过？",
+      "把这份快乐记下来吧。\n下次忙起来，也给它留个位置。"
     ]
   },
   lanterns: {
     key: "love",
     kicker: "双生灯 · 爱",
-    title: "两盏灯，中间牵着一串小灯泡。",
-    story: "爱是双向流动的连接：一边亮着，另一边也会被照亮。灯串亮了几颗，取决于你们之间流动了多少。",
-    question: "爱这一项，你给几分？",
+    title: "最近，感觉被爱着吗？",
+    story: "想起一个人，最近有没有彼此惦记的时刻？",
     reactions: [
-      "灯有点暗，灯串也只亮了几颗。最近也许只有一个方向在流动，或者你已经很久没顾上它。",
-      "灯亮着，但灯串还有不少暗着。谁值得你这周多花一点时间？",
-      "两盏灯都很亮，灯串一路亮到了对面。你为它花的那些时间，就是光的来源。"
+      "此刻，你最希望谁能坐在身旁，听你说说话？",
+      "最近一次看着手机笑起来，是读到了谁的消息？",
+      "想想最近那次被人理解的瞬间。\n对方说了什么，或是做了什么？"
     ]
   }
 };
@@ -117,6 +120,7 @@ try {
 const { scene, camera, objects, farPlanets } = world;
 const traveler = buildTraveler();
 scene.add(traveler.group);
+const letter = createLetter(scene,traveler,objects);
 els.canvas.addEventListener("webglcontextlost", event => {
   event.preventDefault();
   els.loading.classList.remove("is-hidden");
@@ -202,19 +206,20 @@ function applyView(cameraToSet, aspect) {
 // Frame the village above the spring and fit the globe into the space left by the journal.
 const coverDirection = dirAt(31, 65);
 const coverUp = dirAt(90, 210);
-const introPanel = els.intro.querySelector(".intro-panel");
+const skyWindow = els.intro.querySelector(".sky-window");
 const coverFrame = { view: 0, offset: 0, offsetX: 0 };
 function measureCover() {
   const h = window.innerHeight;
-  const panel = introPanel.getBoundingClientRect();
-  const sideBySide = panel.left > window.innerWidth * 0.4;
-  const bottom = sideBySide ? h : panel.top;
-  const top = Math.max(38, els.soundBtn.getBoundingClientRect().bottom - 12);
-  const available = Math.max(100, bottom - top);
-  const width = sideBySide ? panel.left : window.innerWidth;
-  coverFrame.view = 12.6 * h / Math.min(width * 0.94, available);
-  coverFrame.offset = sideBySide ? 0 : (h - bottom - top) / 2;
-  coverFrame.offsetX = (window.innerWidth - width) / 2;
+  const w = window.innerWidth;
+  const rect = skyWindow.getBoundingClientRect();
+  const size = Math.max(1, Math.min(rect.width, rect.height));
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2 + size * .025;
+  skyWindow.style.setProperty("--orbit", size + "px");
+  coverFrame.view = 11.96 * h / size;
+  coverFrame.offset = h / 2 - cy;
+  coverFrame.offsetX = w / 2 - cx;
+  world.frameSky(cx / w, 1 - cy / h, w / size, h / size);
   if (cam.mode === "intro") {
     cam.view = coverFrame.view;
     cam.offset = coverFrame.offset;
@@ -224,8 +229,10 @@ function measureCover() {
 cam.dir.copy(coverDirection);
 cam.up.copy(coverUp);
 measureCover();
-new ResizeObserver(measureCover).observe(introPanel);
+new ResizeObserver(measureCover).observe(skyWindow);
 
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
+const motes = createMotes(scene, objects, reduceMotion);
 const input = { x: 0, y: 0, keys: new Set() };
 let autoTarget = null;
 let walkWaypoints = null;
@@ -265,7 +272,8 @@ function persist() {
 
 function renderQuests() {
   const done = QUESTS.filter(q => isDone(q.id)).length;
-  els.questTitle.textContent = `星球 ${planet.code}`;
+  els.questTitle.textContent = planet.code;
+  els.questHead.setAttribute("aria-label", `星球 ${planet.code}，已走过 ${done} 站，查看路线`);
   els.questCount.textContent = `${done} / ${QUESTS.length}`;
   els.questList.innerHTML = QUESTS.map((q, i) => `
     <li class="${isDone(q.id) ? "is-done" : ""}" data-station="${q.id}">
@@ -277,10 +285,11 @@ function renderQuests() {
     </li>
   `).join("");
   const next = nextQuest();
+  if (next) els.questList.querySelector(`[data-station="${next.id}"]`).classList.add("is-current");
   els.questProgress.innerHTML = QUESTS.map(q => `<span data-station="${q.id}" class="${isDone(q.id) ? "is-done" : ""}"></span>`).join("");
-  els.routeDock.hidden = !next;
-  els.routeStatus.textContent = `已走过 ${done} / ${QUESTS.length} 站`;
-  if (next) els.routeNext.textContent = `去${next.name}`;
+  els.routeDock.hidden = false;
+  els.routeStatus.textContent = next ? `下一站 · ${next.sub}` : "已走完六站";
+  els.routeNext.textContent = next ? `去${next.name}` : "看明信片";
   const diaryWritten = isDone("sign");
   const diaryReady = diaryPrerequisites().length === 0;
   world.setDiaryReady(diaryReady, diaryWritten);
@@ -302,6 +311,7 @@ els.questHead.addEventListener("click", () => {
 els.routeNext.addEventListener("click", () => {
   const next = nextQuest();
   if (next) goTo(next.id);
+  else openDiary();
 });
 
 els.questList.addEventListener("click", event => {
@@ -357,6 +367,7 @@ function escapeHTML(value) {
 
 // For objects framed from the front, where the traveler should stand so it doesn't block the view.
 function standSpot(obj) {
+  if (obj?.id === "sign") return postSpot(obj, R);
   if (!obj?.front) return null;
   const side = new THREE.Vector3().crossVectors(obj.dir, obj.front).normalize();
   const t = obj.front.clone().multiplyScalar(0.45).add(side).normalize();
@@ -365,18 +376,7 @@ function standSpot(obj) {
 }
 
 function seatOnBench() {
-  const bench = objects.bench.parts[0];
-  bench.updateMatrixWorld(true);
-  // Hips sit on the plank: the group origin is at the feet, and the legs are shorter than the plank is high.
-  const seat = new THREE.Vector3(0, -0.06 + (traveler.drop ?? TRAVELER_DROP), 0.07);
-  bench.localToWorld(seat);
-  traveler.group.position.copy(seat);
-  traveler.group.quaternion.copy(bench.quaternion);
-  traveler.legs.forEach((leg, i) => { leg.rotation.x = -1.45; leg.rotation.z = (i ? -1 : 1) * 0.06; });
-  traveler.arms.forEach((arm, i) => { arm.rotation.x = -0.55; arm.rotation.z = (i ? 1 : -1) * 0.12; });
-  traveler.body.position.y = 0;
-  traveler.body.scale.set(1, 1, 1);
-  traveler.head.rotation.set(-0.08, 0, 0);
+  if (!player.sitting && !replay) sound.sit();
   player.sitting = true;
   player.dir.copy(objects.bench.dir);
 }
@@ -396,17 +396,28 @@ function standFromBench() {
 }
 
 function openSheet(state, html) {
-  if (!sheetState) state.returnFocus = document.activeElement;
+  cancelFinale();
+  state.returnFocus = sheetState?.returnFocus || document.activeElement;
   sheetState = state;
   document.body.classList.add("has-sheet");
+  input.keys.clear();
   els.sheet.dataset.station = state.focusId || "";
-  player.sitting = false;
+  if (state.focusId !== "bench") player.sitting = false;
   if (state.focusId === "bench") {
     player.standTarget = null;
     player.standTime = 0;
     seatOnBench();
   } else {
     player.standTarget = standSpot(objects[state.focusId]);
+    // A returning visitor can open a card directly from the cover or from
+    // anywhere on the planet. Start this shot at the post, not mid-route.
+    if (state.focusId === "sign" && player.dir.angleTo(objects.sign.dir) > objects.sign.reach + .025) {
+      player.dir.copy(player.standTarget);
+      tangentToward(player.dir, objects.sign.dir, player.facing);
+      player.standTarget = null;
+      player.speed = 0;
+      reproject(camForward,player.dir);
+    }
     player.standTime = 2.5;
   }
   player.lookTarget = objects[state.focusId]?.dir || null;
@@ -425,6 +436,7 @@ function openSheet(state, html) {
 }
 
 function closeSheet() {
+  stopReplay();
   if (!sheetState) return;
   const state = sheetState;
   sheetState = null;
@@ -436,15 +448,39 @@ function closeSheet() {
   els.sheetBackdrop.classList.remove("is-open");
   if (cam.mode === "focus") cam.mode = "follow";
   if (state.focusId === "bench") standFromBench();
+  if (state.sending) world.setDiaryReady(true,true);
+  const personal = els.sheetBody.querySelector("#noteBack p");
+  if (personal) personal.textContent = "";
+  player.delivering = -1;
   if (state.onClose) state.onClose();
 }
 
 els.sheetBackdrop.addEventListener("click", closeSheet);
+els.sheet.querySelector(".sheet-close").addEventListener("click", closeSheet);
+const stationStep = new MutationObserver(() => {
+  els.sheet.scrollTop = 0;
+  const kicker = els.sheetBody.querySelector(".sheet-kicker");
+  els.sheet.classList.toggle("is-print", !!els.sheetBody.querySelector(".postcard-wrap"));
+  const index = QUESTS.findIndex(q => q.id === sheetState?.focusId);
+  if (kicker && index >= 0) {
+    kicker.dataset.step = String(index + 1).padStart(2, "0") + " / 06";
+    if (!kicker.querySelector("svg")) kicker.insertAdjacentHTML("afterbegin", stationIcon(sheetState.focusId));
+  }
+  if (sheetState && document.activeElement === document.body) els.sheet.focus({ preventScroll: true });
+});
+stationStep.observe(els.sheetBody, { childList: true });
 document.addEventListener("keydown", event => {
   if (!sheetState) return;
-  if (event.key === "Escape") { event.preventDefault(); closeSheet(); return; }
+  if (event.key === "Escape") {
+    event.preventDefault();
+    if (els.sheetBody.querySelector(".postcard-wrap.is-letter")) {
+      sheetState.actions.read();
+      els.sheetBody.querySelector(".read-note").focus({preventScroll:true});
+    } else closeSheet();
+    return;
+  }
   if (event.key !== "Tab") return;
-  const controls = [...els.sheet.querySelectorAll('button:not([disabled]), a[href], textarea:not([disabled]), input:not([disabled])')]
+  const controls = [...els.sheet.querySelectorAll('button:not([disabled]), a[href], textarea:not([disabled]), input:not([disabled]), summary, #noteBack:not([hidden])')]
     .filter(el => el.getClientRects().length);
   const first = controls[0];
   const last = controls.at(-1);
@@ -485,36 +521,35 @@ function scoreBand(score) {
   return score <= 3 ? 0 : score <= 6 ? 1 : 2;
 }
 
-function glowIndex(score) {
-  return score * 10;
-}
-
 function openScore(id) {
   const scene = SCORE_SCENES[id];
+  const descriptionFor = score => scene.observation?.[scoreBand(score)]
+    ?? (score ? `灯串亮起了 ${score} 盏灯` : "灯串还没亮起");
   const saved = Number(life.answers.dashboard[scene.key] ?? 5);
   let value = saved;
   let confirmed = false;
-  const visited = planet.visited.includes(id);
+  const visited = isDone(id);
 
   const render = () => `
     <div class="sheet-kicker">${scene.kicker}</div>
+    ${id === "bench" ? '<button class="sit-link" type="button" data-action="linger">坐一会儿</button>' : ""}
     <h2 class="sheet-title" id="sheetTitle">${scene.title}</h2>
     <p class="sheet-story">${scene.story}</p>
-    <p class="sheet-question">${scene.question}<br><span style="font-weight:400;color:var(--muted);font-size:13px">拖动看看，星球会跟着变。</span></p>
     <div class="score-row">
-      <input type="range" min="0" max="10" step="1" value="${value}" id="scoreInput" aria-label="${scene.question}">
-      <span class="score-num" id="scoreNum">${value}</span>
+      <input type="range" min="0" max="10" step="1" value="${value}" id="scoreInput" aria-label="${scene.title}">
+      <span class="score-num" id="scoreNum" aria-hidden="true">${value}</span>
+      <div class="score-scale"><span>0</span><span class="score-observation" id="observation"></span><span>10</span></div>
     </div>
-    <div class="score-scale"><span>0 很糟</span><span>10 很充盈</span></div>
     <div class="sheet-actions">
-      <button class="btn btn-ghost" type="button" data-action="close">先不填</button>
-      <button class="btn btn-primary" type="button" data-action="confirm">${visited ? "更新分数" : "就是这样"}</button>
+      <button class="btn btn-ghost" type="button" data-action="close">稍后再答</button>
+      <button class="btn btn-primary" type="button" data-action="confirm">${visited ? "更新分数" : "记下这一刻"}</button>
     </div>
   `;
 
   openSheet({
     focusId: id,
     actions: {
+      linger() { twilight.show(); },
       confirm() {
         confirmed = true;
         if (value !== saved) invalidateCoach();
@@ -523,10 +558,10 @@ function openScore(id) {
         persist();
         syncWorld();
         celebrate(id, value);
-        const extra = id === "bench" ? `今天的晚霞指数：${glowIndex(value)}%` : "";
         els.sheetBody.innerHTML = `
-          <div class="sheet-kicker">${scene.kicker} · ${value} 分</div>
-          <h2 class="sheet-title" id="sheetTitle">${extra || "星球记住了。"}</h2>
+          ${postmark(value)}
+          <div class="sheet-kicker">${scene.kicker}</div>
+          <h2 class="sheet-title" id="sheetTitle">${descriptionFor(value)}</h2>
           <p class="reaction">${scene.reactions[scoreBand(value)]}</p>
           <div class="sheet-actions">
             <button class="btn btn-primary" type="button" data-action="next">${nextQuestLabel()}</button>
@@ -546,7 +581,12 @@ function openScore(id) {
 
   const range = document.getElementById("scoreInput");
   // The filled part of the track shows the amount, not just a dot.
-  const paintTrack = () => range.style.setProperty("--fill", `${value * 10}%`);
+  const paintTrack = () => {
+    range.style.setProperty("--fill", `${value * 10}%`);
+    const description = descriptionFor(value);
+    document.getElementById("observation").textContent = description;
+    range.setAttribute("aria-valuetext", `${value} 分，${description}`);
+  };
   paintTrack();
   range.addEventListener("input", () => {
     value = Number(range.value);
@@ -562,7 +602,28 @@ function nextQuest() {
 
 function nextQuestLabel() {
   const next = nextQuest();
-  return next ? `去下一站：${next.name}` : "回到星球";
+  if (!next) return "回到星球";
+  return {
+    spring:"去泉边听水", workshop:"循着风声去工坊", bench:"去长椅看晚霞",
+    lanterns:"沿着灯火走", vine:"去看看缠绕藤", sign:"去邮筒寄信"
+  }[next.id];
+}
+
+// Ink impressions use the same engraved symbols as the four public marks
+// on the postcard. A reaction card is created only after the score is saved.
+function stationIcon(id) {
+  const icon = document.querySelectorAll(".intro-stops svg")[SCORE_IDS.indexOf(id)];
+  if (icon) return icon.outerHTML;
+  const path = id === "vine"
+    ? "M8 28Q21 21 22 8M17 19C9 20 4 15 4 7Q17 7 17 19ZM20 15Q20 4 29 3Q30 13 20 15ZM14 23Q22 15 29 21Q20 29 14 23Z"
+    : "M3 7H29V25H3ZM3 8L16 18L29 8M4 24L12 15M28 24L20 15";
+  return `<svg viewBox="0 0 32 32" aria-hidden="true"><path d="${path}"/></svg>`;
+}
+
+function postmark(value) {
+  return `<span class="ink-stamp"><span>${value} 分</span>
+    <svg viewBox="0 0 35 19" aria-hidden="true"><path d="M0 3C13 11 19 -3 34 3M0 9C13 17 19 3 34 9M0 15C13 23 19 9 34 15"/></svg>
+  </span>`;
 }
 
 function supportHTML(coach = {}) {
@@ -621,7 +682,7 @@ function openProblem() {
       submit() {
         const text = document.getElementById("problemInput").value.trim();
         if (text.length < 4) {
-          document.getElementById("problemWarn").textContent = "再具体一点点。至少写出一个场景、一个感受，或一个你已经尝试过的动作。";
+          document.getElementById("problemWarn").textContent = "再写一点，至少 4 个字就好。";
           return;
         }
         if (text !== life.answers.coreProblem) invalidateCoach();
@@ -635,12 +696,11 @@ function openProblem() {
       }
     }
   }, `
-    <div class="sheet-kicker">缠绕藤 · 核心困扰</div>
-    <h2 class="sheet-title" id="sheetTitle">星球上缠着一团藤。</h2>
-    <p class="sheet-story">有些藤是老根，扎得比你想的深，硬拔只会把自己耗干；有些只是新冒的芽，一伸手就能动。先认出哪部分是哪部分。</p>
-    <p class="sheet-question">最近哪一件事，让你觉得卡住了？写一个具体时刻就好。</p>
-    <textarea id="problemInput" maxlength="500" aria-label="此刻的困扰" placeholder="比如：我明明想换一种工作方式，但一直卡在收入、安全感、家人期待和自我怀疑之间……">${escapeHTML(existing)}</textarea>
-    <p class="sheet-warn" id="problemWarn"></p>
+    <div class="sheet-kicker">缠绕藤 · 心事</div>
+    <h2 class="sheet-title" id="sheetTitle">最近，什么事缠着你？</h2>
+    <p class="sheet-story">挑一件放不下的事，写下它发生的那一刻。</p>
+    <textarea aria-describedby="problemWarn" id="problemInput" maxlength="500" aria-label="此刻的困扰" placeholder="比如，明明想早点回家，快下班时却又接下了新任务。">${escapeHTML(existing)}</textarea>
+    <p class="sheet-warn" role="alert" id="problemWarn"></p>
     <div class="sheet-actions is-sticky">
       <button class="btn btn-ghost" type="button" data-action="close">再想想</button>
       <button class="btn btn-primary" type="button" data-action="submit">${existing ? "重新看看" : "种下它"}</button>
@@ -665,22 +725,22 @@ function showProblemResult(requestCoach) {
   `;
   // In that moment the support card stands alone, without the vine's analysis.
   const render = coach => supportFor(coach) ? `
-    <div class="sheet-kicker">缠绕藤 · 核心困扰</div>
+    <div class="sheet-kicker">缠绕藤 · 心事</div>
     <h2 class="sheet-title" id="sheetTitle">先停一下。</h2>
     ${supportFor(coach)}
     ${actionsHTML}
   ` : `
-    <div class="sheet-kicker">缠绕藤 · 核心困扰</div>
-    <h2 class="sheet-title" id="sheetTitle">先把这件事拆小一点。</h2>
-    <p class="reaction">先分开想：这周有哪些条件暂时不变？哪件事不用等条件变了，也可以先试一下？</p>
+    <div class="sheet-kicker">缠绕藤 · 心事</div>
+    <h2 class="sheet-title" id="sheetTitle">藤蔓旁，长出了新芽</h2>
+    <p class="reaction">有些事还得等一等。\n眼下，你愿意先试哪一小步？</p>
     ${coachHTML(coach)}
     ${!coach || (coach.status === "error" && !coach.exhaustedOn) ? `
-      <div class="coach coach-invite">
-        <p><strong>想让星球根据你的回答追问一句？</strong></p>
-        <p class="coach-hint">点了才会把四项评分和这段困扰发送给 AI。不写姓名等个人信息，也可以直接去下一站。</p>
+      <details class="coach coach-invite" ${coach?.status === "error" ? "open" : ""}>
+        <summary>想再聊一句吗？ <span>AI 追问</span></summary>
+        <p class="coach-hint">点击「帮我理一理」或重试，会把四项评分和这段心事发送给 AI。请勿填写姓名等个人信息。</p>
         ${coach?.status === "error" ? '<p class="coach-hint" role="status">这次没有拿到 AI 反馈，可以重试或继续。</p>' : ""}
         <button class="btn btn-ghost" type="button" data-action="askCoach">${coach?.status === "error" ? "重试 AI 追问" : "帮我理一理"}</button>
-      </div>` : ""}
+      </details>` : ""}
     ${actionsHTML}
   `;
   const actions = {
@@ -750,7 +810,7 @@ function openDiary() {
     const names = missing.map(id => QUESTS.find(q => q.id === id).name).join("、");
     openSheet({ focusId: "sign" }, `
       <div class="sheet-kicker">星球日记</div>
-      <h2 class="sheet-title" id="sheetTitle">日记本还空着几页。</h2>
+      <h2 class="sheet-title" id="sheetTitle">这封信还缺几处风景</h2>
       <p class="sheet-story">先去看看${names}，星球的样子才完整。</p>
       <div class="sheet-actions">
         <button class="btn btn-ghost" type="button" data-action="close">好</button>
@@ -766,63 +826,108 @@ function openDiary() {
   openDiary.editing = false;
   const sorted = sortedScores();
   const low = sorted[0];
-  const high = sorted[sorted.length - 1];
+  const tiedLow = low.score === sorted[1].score;
   // When nothing is low there is no red light to name: ask what is worth keeping instead.
   const bright = low.score >= 7;
   openSheet({
-    focusId: "sign",
+    focusId: "sign", composing:true,
     actions: {
       submit() {
         const note = document.getElementById("noteInput").value.trim();
         if (note.length < 4) {
-          document.getElementById("noteWarn").textContent = "写一句就好，几个字也行。分数是仪表，原因才是设计材料。";
+          document.getElementById("noteWarn").textContent = "写给自己的一句话，至少 4 个字。";
           return;
         }
         const first = !life.completed.includes("dashboard");
         life.answers.dashboard.note = note;
         markCompleted(life, "dashboard");
         persist();
-        celebrate("sign", 9);
-        if (first) finale();
-        else showPostcard();
+        if (reduceMotion.matches) {
+          sheetState.composing=false;
+          celebrate("sign",9);
+          showPostcard();
+          return;
+        }
+        // Save immediately. The animation is cancellable and never controls
+        // persistence or whether the visitor can retrieve the postcard.
+        sheetState.composing=false;
+        world.setDiaryReady(true,false);
+        sheetState.sending = {first, elapsed:0};
+        sheetState.actions = {};
+        els.sheetBody.innerHTML = `
+          <div class="sheet-kicker">星球日记</div>
+          <h2 class="sheet-title" id="sheetTitle" role="status">寄给明天的你</h2>
+          <p class="reaction">信封上盖好了邮戳。\n那句悄悄话，留在背面。</p>
+          <div class="sheet-actions"><button type="button" class="btn btn-primary" data-action="finish">直接看明信片</button></div>`;
+        sheetState.actions.finish = () => { world.setDiaryReady(true,true); delete sheetState.sending; showPostcard(); };
+        sound.post();
       }
     }
   }, `
     <div class="sheet-kicker">星球日记</div>
-    <h2 class="sheet-title" id="sheetTitle">${bright ? "走完一圈，每一处都还亮着。" : `走完一圈，最需要照看的是「${low.label}」。`}</h2>
+    <h2 class="sheet-title" id="sheetTitle">${bright ? "最想留住哪一刻？" : `给明天的自己写封信`}</h2>
     <p class="sheet-story">${bright
-      ? "这很难得。分数只是仪表，写下它为什么亮着，以后暗下来的时候才知道往哪儿找。"
-      : "这里没有好坏评判。分数只是仪表，写下原因，才知道可以从哪儿开始照看它。"}</p>
-    <p class="sheet-question">${bright ? "写一句：哪一处你最想守住，为什么？" : `写一句：「${low.label}」为什么是现在这个分数？`}</p>
-    <textarea id="noteInput" placeholder="${bright ? `比如：${high.label}有 ${high.score} 分，因为……` : `比如：${low.label}只有 ${low.score} 分，因为……`}">${escapeHTML(life.answers.dashboard.note || "")}</textarea>
-    <p class="sheet-warn" id="noteWarn"></p>
+      ? "写下今天的一件小事，留给明天的自己。"
+      : tiedLow ? "明天，想留一点时间给自己做什么？"
+      : `你给「${low.label}」打了 ${low.score} 分。明天，想为自己做点什么？`}</p>
+    <textarea aria-describedby="noteWarn" id="noteInput" aria-label="写给自己的星球日记" placeholder="${bright ? "比如，傍晚散步时，遇见了一只肯让我摸头的小猫。" : "比如，明天吃完晚饭，去河边走十分钟。"}">${escapeHTML(life.answers.dashboard.note || "")}</textarea>
+    <p class="sheet-warn" role="alert" id="noteWarn"></p>
+    <p class="privacy-line">这句话留在背面，分享时只发正面。</p>
     <div class="sheet-actions">
       <button class="btn btn-ghost" type="button" data-action="close">稍后</button>
-      <button class="btn btn-primary" type="button" data-action="submit">写进日记</button>
+      <button class="btn btn-primary" type="button" data-action="submit">投进邮筒</button>
     </div>
   `);
 }
 
-const NEXT_PLANETS = [
-  ["引力星", "重力问题与可设计问题"],
-  ["指南针星", "工作观与人生观"],
-  ["心流星", "心流与能量"],
-  ["锚点星", "锚点：你一直不肯放手的"],
-  ["三岔路星", "三个五年奥德赛计划"]
-];
+// Advance with game time. Tab switches and slow frames must never skip
+// the moment when the letter goes through the slot.
+function updateLetter(dt,time) {
+  let delivery = -1;
+  const sending = sheetState?.sending;
+  if (sending && !document.hidden) {
+    sending.elapsed += dt;
+    delivery = sending.elapsed;
+    if (delivery >= .76 && !sending.landed) {
+      sending.landed=true;
+      motes.emit("sign",time);
+      world.setDiaryReady(true,true);
+    }
+    if (delivery >= 1.24 || reduceMotion.matches) {
+      delete sheetState.sending;
+      if (sending.first) finale();
+      else showPostcard();
+      delivery = -1;
+    }
+  }
+  const id = cam.mode==="focus" && !replay?.wide ? cam.focusId : null;
+  if (replay && id==="sign") delivery = Math.max(0,replay.elapsed % SHOT_SECONDS - .92);
+  player.delivering = delivery;
+  const writing = id==="sign" && (sheetState?.composing || sheetState?.sending || replay);
+  player.writing = !!writing;
+  const posted = !writing && (id==="sign" || (isDone("sign") && !replay));
+  letter.update(id,time,reduceMotion.matches,posted,delivery,cam.mode==="follow");
+}
 
 // Walking the full loop earns a look at the whole planet before the postcard arrives.
+let finaleTimer;
+function cancelFinale() {
+  clearTimeout(finaleTimer);
+  cam.spinUntil = 0;
+  document.body.classList.remove("is-finale");
+}
 function finale() {
   closeSheet();
+  if (reduceMotion.matches) { showPostcard(); return; }
   setOverview();
   cam.spinUntil = clockNow + 3.2;
-  sound.sparkle();
-  showToast("走完一圈了。看看你的星球现在的样子。");
-  setTimeout(() => {
-    if (sheetState) return;
-    if (cam.mode === "overview") setFollow();
+  document.body.classList.add("is-finale");
+  els.routeNext.focus({ preventScroll: true });
+  finaleTimer = setTimeout(() => {
+    if (sheetState || cam.mode !== "overview") return;
+    setFollow();
     showPostcard();
-  }, 3000);
+  }, 3200);
 }
 
 function postcardFile(url) {
@@ -837,9 +942,10 @@ function postcardFile(url) {
 }
 
 function showPostcard() {
-  let url;
+  let url, print;
   try {
-    url = makePostcard();
+    print = capturePostcard();
+    url = print();
   } catch {
     openSheet({ focusId: "sign", actions: { retry: showPostcard } }, `
       <div class="sheet-kicker">星球日记</div>
@@ -851,36 +957,109 @@ function showPostcard() {
       </div>`);
     return;
   }
-  // On a phone the system share sheet is the natural way out (save, WeChat, Xiaohongshu);
-  // elsewhere a plain download. Long-press on the image still works where neither does.
+  // All styles share the same exposure. The visitor can try another layout
+  // without recapturing the world, changing their answers or reading the diary.
   const touch = window.matchMedia?.("(pointer: coarse)").matches;
-  const file = touch ? postcardFile(url) : null;
-  const canShare = Boolean(file && navigator.canShare?.({ files: [file] }));
+  let file = touch ? postcardFile(url) : null;
+  const canShare = Boolean(file && navigator.share && navigator.canShare?.({files:[file]}));
+  const note = life.answers.dashboard.note;
+  const canRead = typeof note === "string" && !!note.trim();
+  const styles = Object.entries(editions);
+  let selected = "paper";
+  const frontHelp = () => selected === "view"
+    ? "只保存风景，不含文字和分数。"
+    : (touch ? "长按可保存。" : "") + "只分享正面的风景和分数。";
+  const caption = () => selected === "view"
+    ? "我的小星球，纯风景" : editions[selected] + "明信片，含星球和四项分数";
   const html = `
-    <div class="sheet-kicker">星球日记 · 明信片</div>
-    <h2 class="sheet-title" id="sheetTitle">这是你的星球，现在的样子。</h2>
-    <p class="sheet-story">${touch ? "长按图片可以保存。" : ""}明信片只展示四项评分，日记和困扰留给自己。</p>
-    <div class="postcard-wrap"><img src="${url}" alt="我的小星球明信片：地标与四项自评，不包含困扰或日记原文"></div>
-    <div class="sheet-actions is-sticky">
-      ${canShare
-        ? `<button class="btn btn-primary" type="button" data-action="share">分享明信片</button>`
-        : `<a class="btn btn-primary" href="${url}" download="我的小星球.png">保存明信片</a>`}
-      <a class="btn btn-ghost" href="${FULL_URL}">继续问卷</a>
+    <h2 id="sheetTitle" class="postal-heading">寄给明天的你</h2>
+    <div class="postcard-wrap">
+      <img src="${url}" alt="${caption()}" width="1080" height="1440">
+      <article id="noteBack" hidden tabindex="0" aria-label="写在背面的私人日记">
+        <div class="letterhead"><span>星球邮局</span><i aria-hidden="true">${stationIcon("sign")}</i></div>
+        <h3>明天的我，</h3><p></p><footer>今天的我</footer>
+      </article>
     </div>
-    <ul class="next-planets">
-      ${NEXT_PLANETS.map(([name, sub]) => `<li><span>${name}</span><span>${sub} · 筹建中</span></li>`).join("")}
-    </ul>
-    <p class="sheet-story">四项评分和困扰会带到问卷里，接着上次的进度往下走。</p>
-    <button class="btn-text" type="button" data-action="edit">改写日记</button>
+    <div class="card-toolbar">
+      <div class="print-options" role="group" aria-label="明信片版式">
+        ${styles.map(([id, label]) => `
+        <button type="button" data-action="edition" data-paper="${id}" aria-pressed="${selected===id}">${label}</button>`).join("")}
+      </div>
+      ${canRead ? `<button type="button" class="read-note" data-action="read" aria-expanded="false" aria-controls="noteBack">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10V5h5M4 10a8.5 8.5 0 0 1 16 0M20 14v5h-5M20 14a8.5 8.5 0 0 1-16 0"/></svg><span>翻面读信</span>
+      </button>` : ""}
+    </div>
+    <p data-print-help role="status">${frontHelp()}</p>
+    <div class="print-actions">
+      ${canShare
+        ? '<button class="btn btn-primary" type="button" data-action="share">分享明信片</button>'
+        : `<a class="btn btn-primary" href="${url}" download="我的小星球-信纸.png">保存明信片</a>`}
+      <button class="btn btn-ghost" type="button" data-action="replay">
+        <svg viewBox="0 0 14 16" fill="currentColor" aria-hidden="true"><path d="M2 1.6Q1 1 1 2.5V13.5Q1 15 2 14.4L13 8.8Q14.3 8 13 7.2Z"/></svg>重看旅程
+      </button>
+    </div>
+    <div class="card-links">
+      <button class="btn-text" type="button" data-action="edit">${canRead?"改写日记":"写封信"}</button>
+      <button class="btn-text" type="button" data-action="close">回到星球</button>
+      <a class="btn-text" href="${FULL_URL}">继续问卷</a>
+    </div>
   `;
+  // The back is DOM text only. Never paint it onto a shareable image.
+  function readSide(back) {
+    const wrap = els.sheetBody.querySelector(".postcard-wrap");
+    const button = els.sheetBody.querySelector(".read-note");
+    if (!button || !wrap) return;
+    const paper = wrap.querySelector("article");
+    paper.querySelector("p").textContent = back ? note : "";
+    paper.hidden = !back;
+    wrap.classList.toggle("is-letter",back);
+    wrap.querySelector("img").setAttribute("aria-hidden",String(back));
+    button.setAttribute("aria-expanded",String(back));
+    button.querySelector("span").textContent = back ? "翻回正面" : "翻面读信";
+    els.sheetBody.querySelector("[data-print-help]").textContent = back
+      ? "写给自己的话，不会出现在分享图里。" : frontHelp();
+    if (back) paper.scrollTop=0;
+  }
+  function choose(key) {
+    if (!Object.hasOwn(editions,key)) return;
+    readSide(false);
+    if (selected === key) return;
+    const data = print(key);
+    const nextFile = canShare ? postcardFile(data) : null;
+    if (canShare && !nextFile) {
+      showToast("暂时无法切换，可以长按当前图片保存。");
+      return;
+    }
+    selected = key;
+    file = nextFile;
+    const root = els.sheetBody;
+    const img = root.querySelector(".postcard-wrap img");
+    img.src = data;
+    img.alt = caption();
+    const link = root.querySelector("[download]");
+    if (link) {
+      link.href = data;
+      link.download = "我的小星球-" + editions[selected] + ".png";
+    }
+    root.querySelectorAll("[data-paper]").forEach(el =>
+      el.setAttribute("aria-pressed",String(el.dataset.paper === selected)));
+    root.querySelector("[data-print-help]").textContent = frontHelp();
+    if (!reduceMotion.matches) img.animate?.([{opacity:.6}, {opacity:1}], {duration:210});
+  }
   const actions = {
+    read() { readSide(els.sheetBody.querySelector("#noteBack").hidden); },
+    edition(event) { choose(event.target.closest("[data-paper]").dataset.paper); },
+    replay() { readSide(false); startReplay(); },
     edit() {
       closeSheet();
       openDiary.editing = true;
       openDiary();
     },
     share() {
-      navigator.share({ files: [file], title: "我的小星球" }).catch(() => {});
+      readSide(false);
+      navigator.share({ files: [file], title: "我的小星球" }).catch(error => {
+        if (error.name !== "AbortError") showToast("可以长按明信片保存到相册。");
+      });
     }
   };
   if (sheetState) {
@@ -890,6 +1069,142 @@ function showPostcard() {
     openSheet({ focusId: "sign", actions }, html);
   }
 }
+
+// Replay is a live rendering of the six landmarks. Only the public scores select
+// the captions. Keep the postcard mounted, with exactly the same file and scroll.
+const reel = document.getElementById("reel");
+const reelExit = document.getElementById("reelExit");
+const reelCaption = document.getElementById("reelCaption");
+const reelIndex = document.getElementById("reelIndex");
+const reelFade = document.getElementById("reelFade");
+const reelProgress = document.getElementById("reelProgress");
+const SHOT_SECONDS = 2.9;
+const SHOT_COUNT = QUESTS.length + 1; // Six stops and one wide shot to match the card.
+const verses = {
+  spring: ["在泉边，我先歇了歇", "我在泉边，听了一会儿水声", "泉水很清，我看见了自己"],
+  workshop: ["风很急，我也可以慢一点", "风吹过工坊，今天收工了", "工坊里，有我喜欢做的事"],
+  bench: ["云还没散，我放下了背包", "我把背包放下，坐到风里", "我放下背包，看完了一场落日"],
+  lanterns: ["一只萤火虫，落在我手心", "灯亮起来，我想起了一个人", "隔着夜色，有人也在想我"],
+  vine: ["在打结的地方，长出了新芽"],
+  sign: ["我把今天，寄给明天的自己"]
+};
+let replay = null;
+
+// Clear foreground props that intersect the frame in portrait. Record only
+// visible groups so an interrupted shot restores exactly what it hid.
+const offscreen = {
+  spring: ["sign", "workshop"], workshop: ["spring"], bench: ["lanterns"],
+  lanterns: ["sign", "spring"], vine: ["workshop"], sign: ["vine"]
+};
+function frameReplay(id) {
+  replay.hiddenProps?.forEach(group => { group.visible = true; });
+  if (!id) { replay.hiddenProps = null; return; }
+  const groups = offscreen[id].flatMap(key => objects[key].parts);
+  if (id === "spring" || id === "workshop") groups.push(...world.cottages);
+  replay.hiddenProps = groups.filter(group => group.visible);
+  replay.hiddenProps.forEach(group => { group.visible = false; });
+}
+
+function startReplay() {
+  if (replay || !sheetState) return;
+  replay = {
+    elapsed: 0, index: -1, cue: false,
+    focusId: cam.focusId, forward: camForward.clone(),
+    pose: { ...player, dir: player.dir.clone(), facing: player.facing.clone() }
+  };
+  document.body.classList.add("is-replay");
+  reel.hidden = false;
+  reelExit.focus({ preventScroll: true });
+  els.sheet.inert = true;
+  updateReplay(0);
+}
+
+function stopReplay() {
+  if (!replay) return;
+  standFromBench();
+  const { dir, facing, ...pose } = replay.pose;
+  Object.assign(player, pose);
+  player.dir.copy(dir);
+  player.facing.copy(facing);
+  camForward.copy(replay.forward);
+  cam.focusId = replay.focusId;
+  frameReplay();
+  replay = null;
+  motes.stop();
+  reel.hidden = true;
+  els.sheet.inert = false;
+  document.body.classList.remove("is-replay");
+  els.sheet.querySelector('[data-action="replay"]')?.focus({ preventScroll: true });
+  // Jump back to the postcard's framing instead of orbiting across the globe.
+  updatePlayer(0, clockNow);
+  updateBenchGaze(true);
+  updateCamera(0, clockNow, true);
+}
+
+function updateReplay(dt) {
+  if (!replay || document.hidden) return;
+  replay.elapsed += dt;
+  const index = Math.floor(replay.elapsed / SHOT_SECONDS);
+  if (index >= SHOT_COUNT) return stopReplay();
+  const local = replay.elapsed - index * SHOT_SECONDS;
+  const edge = Math.min(local, SHOT_SECONDS - local);
+  reelFade.style.opacity = reduceMotion.matches ? "0" : 1 - THREE.MathUtils.smoothstep(edge, 0, .34);
+  reelProgress.style.transform = `scaleX(${(reduceMotion.matches ? index + 1 : replay.elapsed / SHOT_SECONDS) / SHOT_COUNT})`;
+  if (index === QUESTS.length) {
+    if (!replay.wide) {
+      replay.wide = true;
+      frameReplay();
+      player.dir.copy(POLE);
+      player.lookTarget = objects.spring.dir;
+      tangentToward(player.dir, player.lookTarget, player.facing);
+      reelIndex.textContent = "星球邮局";
+      reelCaption.textContent = "明天见。";
+      world.frameSky(.5, .59, Math.max(1, innerWidth / innerHeight), Math.max(1, innerHeight / innerWidth));
+    }
+    return;
+  }
+  const { id, name } = QUESTS[index];
+  const scene = SCORE_SCENES[id];
+  const score = scene ? Number(life.answers.dashboard[scene.key] ?? 5) : 0;
+  if (replay.index !== index) {
+    standFromBench();
+    motes.stop();
+    frameReplay(id);
+    replay.index = index;
+    replay.cue = false;
+    cam.focusId = id;
+    const obj = objects[id];
+    player.standTarget = null;
+    player.lookTarget = obj.dir;
+    player.speed = 0;
+    if (id === "bench") seatOnBench();
+    else {
+      const dist = obj.reach + .05;
+      const spot = standSpot(obj) || obj.dir.clone().multiplyScalar(Math.cos(dist))
+        .addScaledVector(tangentToward(obj.dir, POLE), Math.sin(dist));
+      player.dir.copy(spot);
+      tangentToward(player.dir, obj.dir, player.facing);
+    }
+    reelIndex.textContent = `0${index + 1} / 06　${name}`;
+    reelCaption.textContent = verses[id][scoreBand(score)];
+  }
+  if (!replay.cue && local >= (id === "sign" ? .92 : .4)) {
+    replay.cue = true;
+    motes.emit(id, clockNow);
+    if (id === "sign") sound.post();
+    else {
+      if (id === "bench") sound.sit();
+      sound.reply(id, score);
+    }
+  }
+}
+reelExit.addEventListener("click", stopReplay);
+document.addEventListener("keydown", event => {
+  if (!replay) return;
+  event.stopImmediatePropagation();
+  if (event.key === "Escape") { event.preventDefault(); stopReplay(); }
+  else if (event.key === "Tab") { event.preventDefault(); reelExit.focus(); }
+}, true);
 
 function openFarPlanet(p) {
   openSheet({}, `
@@ -929,190 +1244,83 @@ function goTo(id) {
 // One phrase per dashboard item for its best and worst state; the postcard title pairs the brightest
 // spot with the one still waiting, so every card reads differently.
 const CARD_PHRASES = {
-  health: ["泉水还有点浑", "泉水很清"],
-  work: ["工坊还在冒烟", "工坊很安静"],
+  health: ["泉水泛着涟漪", "泉水映着云"],
+  work: ["风车转得有些急", "风车慢了下来"],
   play: ["晚霞还在路上", "晚霞铺满了天"],
-  love: ["灯串还没全亮", "灯串亮到了对面"]
+  love: ["灯火还在等你", "灯火连成一串"]
 };
 
 function cardTitle() {
   const sorted = sortedScores();
   const high = sorted[sorted.length - 1];
   const low = sorted[0];
-  if (high.score - low.score < 2) return high.score >= 6 ? ["每一处", "都在好好亮着"] : ["星球在慢慢", "攒着力气"];
+  if (high.score - low.score < 2) return high.score >= 6 ? ["此刻的小星球，", "四处都有光"] : ["我的小星球，", "在慢慢攒力气"];
+  if (high.score <= 4) return ["给这颗星球", "一点休息的时间"];
+  if (low.score >= 7) return ["小小的星球", "处处都有光"];
   return [`${CARD_PHRASES[high.key][1]}，`, CARD_PHRASES[low.key][0]];
 }
 
-// Small flat icons drawn in the planet's palette, one per dashboard item.
-function drawIcon(ctx, key, x, y, s, color) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.fillStyle = color;
-  ctx.strokeStyle = color;
-  ctx.lineWidth = s * 0.08;
-  if (key === "health") {
-    ctx.beginPath();
-    ctx.moveTo(0, -s * 0.5);
-    ctx.bezierCurveTo(s * 0.45, 0, s * 0.35, s * 0.45, 0, s * 0.45);
-    ctx.bezierCurveTo(-s * 0.35, s * 0.45, -s * 0.45, 0, 0, -s * 0.5);
-    ctx.fill();
-  } else if (key === "work") {
-    ctx.fillRect(-s * 0.36, -s * 0.05, s * 0.72, s * 0.5);
-    ctx.beginPath();
-    ctx.moveTo(-s * 0.46, -s * 0.03);
-    ctx.lineTo(0, -s * 0.45);
-    ctx.lineTo(s * 0.46, -s * 0.03);
-    ctx.fill();
-  } else if (key === "play") {
-    // A setting sun with rays.
-    ctx.beginPath();
-    ctx.arc(0, s * 0.18, s * 0.26, Math.PI, 0);
-    ctx.fill();
-    ctx.lineCap = "round";
-    for (let i = 0; i < 5; i += 1) {
-      const a = Math.PI + (i + 0.5) * (Math.PI / 5);
-      ctx.beginPath();
-      ctx.moveTo(Math.cos(a) * s * 0.36, s * 0.18 + Math.sin(a) * s * 0.36);
-      ctx.lineTo(Math.cos(a) * s * 0.5, s * 0.18 + Math.sin(a) * s * 0.5);
-      ctx.stroke();
-    }
-    ctx.fillRect(-s * 0.5, s * 0.24, s, s * 0.08);
-  } else {
-    ctx.beginPath();
-    ctx.moveTo(0, s * 0.42);
-    ctx.bezierCurveTo(-s * 0.55, s * 0.02, -s * 0.38, -s * 0.48, 0, -s * 0.16);
-    ctx.bezierCurveTo(s * 0.38, -s * 0.48, s * 0.55, s * 0.02, 0, s * 0.42);
-    ctx.fill();
-  }
-  ctx.restore();
+// Render a portrait directly from the user's world. Only the public score fields enter the graphic.
+function makePostcard(linkText = SHARE_HOST, style = "paper") {
+  return capturePostcard(linkText)(style);
 }
 
-const CARD_COLORS = { health: "#3f9e9a", work: "#d0643f", play: "#c9902e", love: "#c95f7a" };
-
-// linkText null leaves off the footer (the promo prints its own call to action beside the card).
-function makePostcard(linkText = SHARE_HOST) {
-  const W = 1080;
-  const H = linkText === null ? 1360 : 1440;
+function capturePostcard(linkText = SHARE_HOST) {
+  const W = 1080, H = 1440;
   const shotCam = camera.clone();
   shotCam.clearViewOffset();
-  // Look down on the lived-in side so every stop sits on the visible half of the planet.
-  // The intro's three-quarter view: the whole planet floating in its window, with the trees on the
-  // rim standing up in profile, rather than a top-down map.
-  shotCam.position.copy(coverDirection).multiplyScalar(distanceFor(11.9));
+  shotCam.position.copy(coverDirection).multiplyScalar(distanceFor(15.5 * H / W));
   shotCam.up.copy(coverUp);
   shotCam.lookAt(0, 0, 0);
-  applyView(shotCam, 1);
-  // The sky behind the planet carries the play score: warm when there was time for joy, grey when not.
-  const shot = world.snapshot(shotCam, W);
-
-  const card = document.createElement("canvas");
-  card.width = W;
-  card.height = H;
-  const ctx = card.getContext("2d");
-  ctx.fillStyle = "#fbf3e8";
-  ctx.fillRect(0, 0, W, H);
-  // The planet and its sky fade softly into the card instead of sitting in a hard-edged window.
-  const top = 292;
-  const size = 780;
-  const left = (W - size) / 2;
-  ctx.drawImage(shot, 0, 0, W, W, left, top, size, size);
-  const cx = W / 2;
-  const cy = top + size / 2;
-  // Fully cream just inside the window edge, so nothing on the rim is cut by a hard line.
-  const fade = ctx.createRadialGradient(cx, cy, size * 0.41, cx, cy, size * 0.5);
-  fade.addColorStop(0, "rgba(251,243,232,0)");
-  fade.addColorStop(1, "#fbf3e8");
-  ctx.fillStyle = fade;
-  ctx.fillRect(0, top - 10, W, size + 20);
-
-  const font = '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif';
-  const serif = '"Planet Serif", "Songti SC", serif';
-  // Canvas letter-spacing where supported; older browsers simply draw without it.
-  const track = value => { if ("letterSpacing" in ctx) ctx.letterSpacing = value; };
-  const date = new Date();
-  ctx.fillStyle = "#c95a26";
-  ctx.fillRect(72, 92, 28, 3);
-  ctx.fillStyle = "#4f5570";
-  ctx.font = `500 24px ${font}`;
-  track("4px");
-  ctx.fillText(`星球 ${planet.code} · ${date.getFullYear()}.${String(date.getMonth() + 1).padStart(2, "0")}.${String(date.getDate()).padStart(2, "0")}`, 114, 102);
-  const [line1, line2] = cardTitle();
-  ctx.fillStyle = "#2f3756";
-  ctx.font = `600 62px ${serif}`;
-  track("3px");
-  ctx.fillText(line1, 72, 196);
-  ctx.fillText(line2, 72, 276);
-  track("0px");
-
-  // Lower block: scores and a public caption only. Private reflections stay in the journey.
-  const d = life.answers.dashboard;
-  const cardIcons = { health: "泉水", work: "工坊", play: "晚霞", love: "双生灯" };
-  dashboardItems.forEach((item, i) => {
-    const x = 72 + i * 240;
-    const score = Number(d[item.key] ?? 5);
-    const color = CARD_COLORS[item.key];
-    drawIcon(ctx, item.key, x + 24, 1086, 44, color);
-    ctx.fillStyle = "#2f3756";
-    ctx.font = `600 52px ${serif}`;
-    ctx.fillText(String(score), x + 64, 1104);
-    ctx.fillStyle = "#4f5570";
-    ctx.font = `500 22px ${font}`;
-    track("3px");
-    ctx.fillText(`${item.label} · ${cardIcons[item.key]}`, x, 1150);
-    track("0px");
-  });
-  ctx.fillStyle = "#e8ddd0";
-  ctx.fillRect(72, 1190, W - 144, 2);
-
-  ctx.fillStyle = "#806550";
-  ctx.font = `500 24px ${font}`;
-  track("2px");
-  ctx.fillText("一张此刻的星球地图", 72, 1242);
-  track("0px");
-  ctx.fillStyle = "#4f5570";
-  ctx.font = `400 26px ${font}`;
-  ctx.fillText("不需要一下子改变什么，下次再来走走。", 72, 1306);
-
-  if (linkText !== null) {
-    ctx.fillStyle = "#2f3756";
-    ctx.font = `600 28px ${serif}`;
-    track("4px");
-    ctx.fillText("测测你的小星球", 72, 1384);
-    const ctaWidth = ctx.measureText("测测你的小星球").width;
-    track("0px");
-    ctx.fillStyle = "#4f5570";
-    ctx.font = `400 24px ${font}`;
-    // The link sits at the right of the same row; a long address drops below rather than colliding.
-    const linkWidth = ctx.measureText(linkText).width;
-    if (72 + ctaWidth + 40 + linkWidth <= W - 72) {
-      ctx.textAlign = "right";
-      ctx.fillText(linkText, W - 72, 1384);
-      ctx.textAlign = "left";
-    } else {
-      ctx.fillText(linkText, 72, 1418);
-    }
+  applyView(shotCam, W / H);
+  shotCam.setViewOffset(W, H, 0, -20, W, H);
+  // Pose on the central path for the print, then resume exactly where the visitor was.
+  const { position, quaternion } = traveler.group;
+  const from = position.clone();
+  const facing = quaternion.clone();
+  const forward = tangentToward(POLE, objects.spring.dir);
+  const side = new THREE.Vector3().crossVectors(POLE, forward);
+  let card;
+  motes.stop();
+  const hidden = [letter.card, letter.fly].filter(m=>m.visible);
+  hidden.forEach(m=>m.visible=false);
+  try {
+    position.copy(POLE).multiplyScalar(surfaceRadius(POLE) - .01);
+    quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(side, POLE, forward));
+    card = world.snapshot(shotCam, W, H);
+  } finally {
+    position.copy(from);
+    quaternion.copy(facing);
+    hidden.forEach(m=>m.visible=true);
   }
-  return card.toDataURL("image/png");
+  const icons = document.querySelectorAll(".intro-stops svg path");
+  return preparePrint(card, {
+    title: cardTitle(), code: planet.code, linkText,
+    marks: dashboardItems.map(({key, label}, i) => ({
+      label, score: Number(life.answers.dashboard[key]), icon: icons[i].getAttribute("d")
+    }))
+  });
 }
 
 // Every confirmed answer gets a visible and audible result on its object, and the traveler hops.
 function celebrate(id, score) {
-  world.celebrate(id);
-  react.hop = clockNow;
-  if (id === "lanterns") sound.bulbs(score);
-  else if (id === "workshop") sound.puff();
-  else if (id === "vine") sound.sparkle();
-  sound.confirm(score);
+  if (!reduceMotion.matches) {
+    world.celebrate(id);
+    if (id !== "bench" && id !== "sign") react.hop = clockNow;
+    motes.emit(id, clockNow);
+  }
+  sound.reply(id, score);
 }
 
 // ---------- camera modes ----------
 
 function setFollow() {
+  cancelFinale();
   document.body.classList.remove("is-intro");
   if (cam.mode === "intro") {
     // Landing: hold wide for a beat, then dive, and squash the traveler on touchdown.
-    cam.dive = clockNow;
-    react.land = clockNow + 1.15;
+    cam.dive = reduceMotion.matches ? -10 : clockNow;
+    react.land = cam.dive + 1.15;
     // Land facing the first unvisited stop, with the camera behind, so the next step is in view.
     const first = objects[nextQuest()?.id];
     if (first) {
@@ -1122,8 +1330,11 @@ function setFollow() {
         camForward.copy(face);
       }
     }
-    sound.whoosh();
-    setTimeout(() => sound.land(), 1150);
+    if (!reduceMotion.matches) {
+      document.body.classList.add("is-landing");
+      sound.whoosh();
+      setTimeout(() => document.body.classList.remove("is-landing"), 1300);
+    }
   }
   cam.mode = "follow";
   document.body.classList.remove("is-overview");
@@ -1155,7 +1366,7 @@ els.soundBtn.addEventListener("click", () => {
 renderSoundButton();
 
 if (new URLSearchParams(location.search).get("host") === "xhs") {
-  document.documentElement.style.setProperty("--chrome-top", "76px");
+  document.documentElement.classList.add("in-host");
 }
 
 els.overviewBtn.addEventListener("click", () => {
@@ -1166,16 +1377,17 @@ els.overviewBtn.addEventListener("click", () => {
 // A returning visitor is recognised: the intro says where they left off instead of explaining again.
 function renderIntro() {
   const done = QUESTS.filter(q => isDone(q.id)).length;
-  const station = Math.min(done + 1, QUESTS.length);
-  els.intro.querySelector(".intro-index").textContent = [station, QUESTS.length].map(n => String(n).padStart(2, "0")).join(" / ");
+  els.intro.querySelector(".intro-index").textContent = planet.code;
   if (!done) return;
   const next = nextQuest();
-  els.intro.querySelector(".intro-kicker").textContent = `欢迎回来 · 星球 ${planet.code}`;
+  els.intro.querySelector(".intro-kicker").textContent = "欢迎回来";
   els.intro.querySelector("p").innerHTML = next
-    ? `你已经走过 ${done} 站，还剩 ${QUESTS.length - done} 站。<br>星球替你记着，接着走就好。`
-    : "星球还是你离开时的样子。<br>过了一阵，分数也许已经不一样了。<br>回去走走，改一改，再画一张新的明信片。";
-  els.startBtn.textContent = next ? `继续：${next.name}` : "回到星球";
-  els.intro.querySelector("small").textContent = next ? `下一站 · ${next.name}` : "6 个小站都走过了 · 随时可以改";
+    ? `已经走过 ${done} 站，下一站是${next.name}。<br>上次走过的路，星球还记得。`
+    : life.answers.dashboard.note?.trim()
+      ? "邮筒里，有一张你寄来的明信片。<br>翻到背面，读读那天留给自己的话。"
+      : "你的小星球还在这里。<br>重看那天的风景，或给自己写一封信。";
+  els.startBtn.textContent = next ? "接着走" : "看明信片";
+  els.intro.querySelector("small").textContent = next ? "沿着上次的小路继续走" : "6 个小站都走过了 · 随时可以改";
 }
 
 // The sheet is pinned to the bottom of the layout viewport; on iOS the keyboard covers that edge
@@ -1193,6 +1405,7 @@ if (window.visualViewport) {
 }
 
 function land(guided) {
+  const keyboard = document.activeElement?.matches(":focus-visible");
   sound.start();
   setFollow();
   if (guided && new URLSearchParams(location.search).get("walk") === "workshop") {
@@ -1203,34 +1416,63 @@ function land(guided) {
     walkWaypoints = [dirAt(31, 247), dirAt(33, 227), dirAt(33, 206)];
     return;
   }
-  els.hint.style.opacity = "1";
+  els.hint.style.opacity = guided || !nextQuest() ? "0" : "1";
   const next = nextQuest();
-  if (guided && next) {
+  if (guided && !next) {
     els.routeNext.focus({ preventScroll: true });
+    showPostcard();
+  } else if (guided) {
+    if (keyboard) els.routeNext.focus({ preventScroll: true });
     goTo(next.id);
   } else {
-    els.questHead.focus({ preventScroll: true });
+    if (keyboard) els.questHead.focus({ preventScroll: true });
   }
 }
 els.startBtn.addEventListener("click", () => land(true));
 els.freeExplore.addEventListener("click", () => land(false));
 
-// Height of the top HUD row (title card and buttons) that close-ups keep their subject out of.
-const HUD_HEIGHT = 112;
+// Measure the space left for both subjects, including the host app and software keyboard.
+const sideSheet = matchMedia("(min-width: 900px) and (min-aspect-ratio: 6/5), (max-height: 550px) and (min-width: 620px)");
+function focusInsets() {
+  if (replay) return { top: Math.max(12, els.questCard.parentElement.offsetTop), bottom: innerHeight * .21, right: 0 };
+  if (!sheetState) return { top: 0, bottom: 0, right: 0 };
+  const top = Math.max(12, els.questCard.parentElement.offsetTop);
+  if (els.sheet.classList.contains("is-print")) return { top, bottom: 0, right: 0 };
+  if (sideSheet.matches) return { top, bottom: 0, right: innerWidth - els.sheet.offsetLeft };
+  return { top, bottom: innerHeight - els.sheet.offsetTop, right: 0 };
+}
 const desired = { dir: new THREE.Vector3(), look: new THREE.Vector3(), up: new THREE.Vector3(), view: 18 };
 // Camera elevation above the ground plane: the classic isometric angle, a little steeper.
-const ELEVATION = THREE.MathUtils.degToRad(38);
+const ELEVATION = THREE.MathUtils.degToRad(20);
 
-function updateCamera(dt, time) {
+let lastShot = "intro";
+let cutTime = -10;
+function updateCamera(dt, time, snap = false) {
+  const inset = focusInsets();
   const up = player.dir;
   const base = tmpV.copy(up).multiplyScalar(surfaceRadius(up));
-  if (cam.mode === "intro") {
-    desired.dir.copy(coverDirection).applyAxisAngle(POLE, Math.sin(time * 0.16) * 0.12);
+  if (twilight.active) {
+    const n = objects.bench.dir;
+    const swing = reduceMotion.matches ? 0 : Math.sin(twilight.time*.21)*.092;
+    const away = tangentToward(n, SUN).negate().applyAxisAngle(n,-.47+swing+twilight.position*.18);
+    const angle = .141;
+    desired.dir.copy(n).multiplyScalar(Math.sin(angle)).addScaledVector(away, Math.cos(angle));
+    desired.up.copy(n);
+    desired.look.copy(n).multiplyScalar(R+1.02);
+    desired.view = Math.max(3.38, Math.min(5.6, 2.5*innerHeight/innerWidth));
+  } else if (replay?.wide) {
+    const t = reduceMotion.matches ? .5 : THREE.MathUtils.smoothstep(replay.elapsed % SHOT_SECONDS, 0, SHOT_SECONDS);
+    desired.dir.copy(coverDirection).applyAxisAngle(POLE, (t - .5) * .18);
+    desired.look.set(0, 0, 0);
+    desired.up.copy(coverUp);
+    desired.view = viewHeightFor(14.8, 12.2) * (.86 + .16 * t);
+  } else if (cam.mode === "intro") {
+    desired.dir.copy(coverDirection).applyAxisAngle(POLE, reduceMotion.matches ? 0 : Math.sin(time * 0.16) * 0.09);
     desired.look.set(0, 0, 0);
     desired.up.copy(coverUp);
     desired.view = coverFrame.view;
   } else if (cam.mode === "overview") {
-    if (time < (cam.spinUntil ?? 0)) orbit.yaw += dt * 0.28;
+    if (time < (cam.spinUntil ?? 0)) orbit.yaw += dt * .32 * Math.sin(Math.PI * (cam.spinUntil - time) / 3.2);
     orbitDirection(desired.dir);
     desired.look.set(0, 0, 0);
     desired.up.set(0, 1, 0);
@@ -1243,10 +1485,13 @@ function updateCamera(dt, time) {
     if (obj.id === "bench") {
       // Keep the seat and sky in frame regardless of the direction of approach.
       away = tangentToward(od, SUN).negate().applyAxisAngle(od, -0.56);
+    } else if (obj.id === "sign") {
+      away = new THREE.Vector3(-.54,0,.842).normalize().applyQuaternion(obj.parts[0].quaternion);
     } else if (obj.front) {
       // The traveler steps to one side (see standSpot); the camera swings to the other.
       const side = new THREE.Vector3().crossVectors(od, obj.front).normalize();
-      away = obj.front.clone().multiplyScalar(Math.cos(0.75)).addScaledVector(side, -Math.sin(0.75)).normalize();
+      const angle = replay && obj.id === "workshop" ? .47 : .75;
+      away = obj.front.clone().multiplyScalar(Math.cos(angle)).addScaledVector(side, -Math.sin(angle)).normalize();
     } else {
       away = tangentToward(od, player.dir);
       if (away.lengthSq() < 0.5) away.copy(camForward).negate();
@@ -1254,8 +1499,10 @@ function updateCamera(dt, time) {
       away.applyAxisAngle(od, 2.4);
     }
     // The bench is about the sky, so that stop looks up from low down and lets the sky fill the frame.
-    const elevation = obj.id === "bench" ? THREE.MathUtils.degToRad(10)
-      : obj.id === "workshop" ? THREE.MathUtils.degToRad(19) : ELEVATION;
+    const elevation = obj.id === "bench" ? THREE.MathUtils.degToRad(7)
+      : obj.id === "workshop" ? THREE.MathUtils.degToRad(replay ? 14 : 19)
+      : obj.id === "spring" ? THREE.MathUtils.degToRad(replay ? 25 : 28)
+      : obj.id === "lanterns" || obj.id === "sign" ? THREE.MathUtils.degToRad(14) : ELEVATION;
     desired.dir.copy(od).multiplyScalar(Math.sin(elevation)).addScaledVector(away, Math.cos(elevation));
     desired.look.copy(objPos).addScaledVector(od, (obj.id === "bench" ? 1.4 : 0.5) * obj.focus);
     desired.up.copy(od);
@@ -1264,26 +1511,45 @@ function updateCamera(dt, time) {
     // Only when the traveler is actually standing nearby; otherwise frame the object alone.
     const near = travelerPos.distanceTo(objPos) < 2.6;
     const gap = near ? travelerPos.distanceTo(objPos) : 0;
-    if (near) desired.look.lerp(tmpV.copy(travelerPos).addScaledVector(od, 0.5), 0.3);
-    // Fit them into the part of the screen the HUD and the sheet leave free.
-    const free = THREE.MathUtils.clamp(1 - ((sheetState ? els.sheet.offsetHeight : 0) + HUD_HEIGHT) / window.innerHeight, 0.4, 1);
+    if (near) {
+      const weight = replay && obj.front ? (obj.id === "lanterns" ? .42 : .36) : .3;
+      desired.look.lerp(tmpV.copy(travelerPos).addScaledVector(od, 0.5), weight);
+    }
+    const freeH = Math.max(96, innerHeight - inset.bottom - inset.top);
+    const freeW = innerWidth - inset.right;
     const fit = Math.max(2.9 * obj.focus, gap * 1.7 + 1.15);
-    desired.view = viewHeightFor(fit, fit) * (1 + (1 - free) * 0.45);
+    desired.view = Math.max(fit * 1.08 * innerHeight / freeW, fit * .97 * innerHeight / freeH);
+    if (replay) {
+      const t = reduceMotion.matches ? .5 : THREE.MathUtils.smoothstep(replay.elapsed % SHOT_SECONDS, 0, SHOT_SECONDS);
+      desired.dir.applyAxisAngle(od, (t - .5) * (obj.id === "bench" ? .14 : .3));
+      const scale = obj.id === "lanterns" ? 1.025 : obj.id === "spring" || obj.id === "workshop" ? .934 : 1;
+      desired.view *= scale - t * .104;
+    }
+    if (obj.id==="sign" && !reduceMotion.matches && (sheetState?.sending || replay)) {
+      const age = replay ? replay.elapsed % SHOT_SECONDS : sheetState.sending.elapsed;
+      const k = THREE.MathUtils.smootherstep(age,0,.57);
+      desired.view *= 1 - k*.32;
+      desired.look.lerp(objPos.clone().addScaledVector(od,.68),k*.18);
+    }
     const punch = (time - react.hop) / 0.6;
     if (punch > 0 && punch < 1) desired.view *= 1 - Math.sin(punch * Math.PI) * 0.08;
   } else {
     const approachingMill = autoTarget === "workshop";
-    const elevation = approachingMill ? THREE.MathUtils.degToRad(15) : ELEVATION;
+    const elevation = THREE.MathUtils.degToRad(approachingMill ? 15 : 27);
     desired.dir.copy(up).multiplyScalar(Math.sin(elevation)).addScaledVector(camForward, -Math.cos(elevation));
     // Look past the traveler's shoulder so the roof and its sign stay in view.
-    if (approachingMill) desired.dir.applyAxisAngle(up, 0.36);
-    desired.look.copy(base).addScaledVector(up, approachingMill ? 0.77 : 0.5).addScaledVector(camForward, approachingMill ? 1.1 : 0.6);
+    desired.dir.applyAxisAngle(up, approachingMill ? 0.36 : 0.24);
+    desired.look.copy(base).addScaledVector(up, approachingMill ? 0.77 : 0.65).addScaledVector(camForward, approachingMill ? 1.1 : 0.86);
     desired.up.copy(up);
-    desired.view = viewHeightFor(5.0 * cam.zoom, 3.2 * cam.zoom);
+    desired.view = viewHeightFor(4.15 * cam.zoom, 3.7 * cam.zoom);
   }
   // Dive: a short anticipation (the wide view eases out a little), then a slower, smooth descent.
   const diveT = time - (cam.dive ?? -10);
-  if (diveT < 0.3) {
+  if (!cam.landed && cam.dive >= 0 && diveT >= 1.15) {
+    cam.landed = true;
+    if (diveT < 1.6) sound.land();
+  }
+  if (diveT < 0.3 && cam.mode === "follow") {
     desired.dir.copy(cam.dir);
     desired.look.set(0, 0, 0);
     desired.up.copy(coverUp);
@@ -1291,17 +1557,24 @@ function updateCamera(dt, time) {
   }
   const atMill = (cam.mode === "follow" && autoTarget === "workshop")
     || (cam.mode === "focus" && cam.focusId === "workshop");
-  world.setVillageHorizon(atMill, dt);
+  world.setVillageHorizon(atMill, replay || snap || reduceMotion.matches ? 10 : dt);
   // A director (used by the promo renderer) may take over the framing; it gets the same smoothing.
   if (cam.director) cam.director(desired, time);
-  const baseRate = cam.directorRate ?? (diveT < 1.6 ? 2.6 : cam.mode === "follow" ? 7 : 3);
-  // The bench handoff eases for about two seconds, both ways. Other stops keep their pace.
-  const handingBench = !cam.director && ((cam.mode === "focus" && cam.focusId === "bench") || benchGaze > 0.03);
-  const rate = handingBench ? 1.35 : baseRate;
-  const k = 1 - Math.exp(-dt * rate);
-  cam.dir.lerp(desired.dir, k).normalize();
+  // Ramp into a new shot, then track its moving target with exponential damping.
+  // Never queue tweens: a second tap can redirect the lens on the next frame.
+  const shot = cam.mode === "focus" ? cam.focusId
+    : cam.mode === "follow" && diveT < .3 ? "hold" : cam.mode;
+  if (shot !== lastShot) { lastShot = shot; cutTime = time; }
+  const instant = !cam.director && (snap || replay || reduceMotion.matches);
+  const onBench = shot === "bench" || benchGaze > .03;
+  const approach = THREE.MathUtils.smoothstep(time - cutTime + dt, 0, onBench ? .48 : .32);
+  const rate = onBench ? 2.15 : cam.mode === "follow" && diveT > 1.55 ? 7 : 4.3;
+  const k = instant ? 1 : 1 - Math.exp(-dt * (cam.director ? cam.directorRate ?? 3 : rate * approach));
+  if (cam.director) {
+    cam.dir.lerp(desired.dir, k).normalize();
+    cam.up.lerp(desired.up, k).normalize();
+  } else turnCamera(cam, desired, k);
   cam.look.lerp(desired.look, k);
-  cam.up.lerp(desired.up, k).normalize();
   cam.view += (desired.view - cam.view) * k;
   camera.position.copy(cam.look).addScaledVector(cam.dir, distanceFor(cam.view));
   // Keep the lens outside the planet while it travels between modes.
@@ -1310,14 +1583,12 @@ function updateCamera(dt, time) {
   camera.lookAt(cam.look);
   applyView(camera, window.innerWidth / window.innerHeight);
   // While a sheet is open, shift the projection so the scene centres in the space above it.
-  const sheetH = sheetState ? els.sheet.offsetHeight : 0;
-  const hud = cam.mode === "focus" ? HUD_HEIGHT : 0;
-  const onCover = cam.mode === "intro" || diveT < 0.3;
-  const targetOffset = onCover ? coverFrame.offset : (sheetH - hud) * 0.5;
-  const shift = 1 - Math.exp(-dt * 6);
+  const onCover = cam.mode === "intro" || shot === "hold";
+  const targetOffset = twilight.active ? 0 : onCover ? coverFrame.offset : sheetState ? (inset.bottom - inset.top) / 2 : 0;
+  const shift = instant ? 1 : 1 - Math.exp(-dt * 6);
   cam.offset += (targetOffset - cam.offset) * shift;
-  cam.offsetX += ((onCover ? coverFrame.offsetX : 0) - cam.offsetX) * shift;
-  world.setNearCull(cam.mode === "focus" ? cam.dir : null, cam.look);
+  cam.offsetX += ((twilight.active ? 0 : onCover ? coverFrame.offsetX : inset.right / 2) - cam.offsetX) * shift;
+  world.setNearCull(cam.mode === "focus" && !replay?.wide ? cam.dir : null, cam.look, cam.focusId === "workshop" ? traveler.group.position : null);
   if (Math.abs(cam.offset) > 0.5 || Math.abs(cam.offsetX) > 0.5) {
     const w = window.innerWidth;
     const h = window.innerHeight;
@@ -1357,10 +1628,23 @@ function movePlayer(moveDir, distance) {
 const moveDir = new THREE.Vector3();
 const right = new THREE.Vector3();
 
+const poseTraveler = createActing(traveler, player, react, reduceMotion);
+const previousDir = new THREE.Vector3();
+const turnSide = new THREE.Vector3();
+
+// A signed arc also turns correctly when the new heading is exactly behind us.
+function turnTraveler(toward, amount) {
+  if (toward.lengthSq() < .5) return;
+  turnSide.crossVectors(player.dir, player.facing);
+  const angle = Math.atan2(turnSide.dot(toward), player.facing.dot(toward));
+  player.facing.applyAxisAngle(player.dir, angle * amount);
+  reproject(player.facing, player.dir);
+}
+
 function updatePlayer(dt, time) {
   if (player.sitting) {
-    seatOnBench();
-    traveler.eyes?.forEach(eye => { eye.scale.y = Math.sin(time * 0.8) > 0.97 ? 0.08 : 1.25; });
+    player.speed = 0;
+    poseTraveler(dt, time, objects.bench);
     updateNearby();
     return;
   }
@@ -1386,13 +1670,25 @@ function updatePlayer(dt, time) {
   } else if (sheetState && player.standTarget) {
     // Step aside while a sheet is open, then turn to face the object.
     player.standTime -= dt;
-    if (player.dir.angleTo(player.standTarget) > 0.01 && player.standTime > 0) {
+    if (player.dir.angleTo(player.standTarget) > (cam.focusId === "sign" ? .0003 : .01) && player.standTime > 0) {
       tangentToward(player.dir, player.standTarget, moveDir);
+      if (cam.focusId === "sign") {
+        // Walk around the post when approaching from the opposite side.
+        // Aiming through its centre would leave the hand outside the slot.
+        const post = objects.sign;
+        const towardPost = tangentToward(player.dir, post.dir, right);
+        const angle = player.dir.angleTo(post.dir);
+        if (angle * R < .54 && moveDir.dot(towardPost) > .36) {
+          right.crossVectors(player.dir, towardPost).normalize();
+          if (right.dot(moveDir)<0) right.negate();
+          moveDir.copy(right);
+        }
+      }
       speed = 1.5;
     } else {
       player.standTarget = null;
     }
-  } else if (canMove && autoTarget) {
+  } else if (canMove && autoTarget && time - (cam.dive ?? -10) > .83) {
     const obj = objects[autoTarget];
     const onWalk = autoTarget === "workshop" && walkWaypoints;
     if (onWalk?.length && player.dir.angleTo(onWalk[0]) < 0.028) onWalk.shift();
@@ -1403,6 +1699,14 @@ function updatePlayer(dt, time) {
       autoTarget = null;
       speed = 0;
       openObject(id);
+      // The bench just set its own seated transform. Keep it on this very
+      // frame instead of immediately snapping to a standing pose for one tick.
+      if (player.sitting) {
+        player.speed = 0;
+        poseTraveler(dt, time, objects.bench);
+        updateNearby();
+        return;
+      }
     } else {
       const lookAhead = onWalk ? tangentToward(player.dir, obj.dir) : moveDir;
       camForward.lerp(lookAhead, 1 - Math.exp(-dt * 1.5));
@@ -1415,60 +1719,35 @@ function updatePlayer(dt, time) {
   }
 
   if (sheetState && !player.standTarget && player.lookTarget) {
-    const face = tangentToward(player.dir, player.lookTarget);
-    if (face.lengthSq() > 0.5) player.facing.lerp(face, 1 - Math.exp(-dt * 6));
-    reproject(player.facing, player.dir);
+    turnTraveler(tangentToward(player.dir, player.lookTarget, right), 1 - Math.exp(-dt * 6));
   }
 
+  let distance = 0;
   if (speed > 0) {
-    const before = player.dir.clone();
+    previousDir.copy(player.dir);
     movePlayer(moveDir, Math.min(speed * dt, player.standTarget ? player.dir.angleTo(player.standTarget) * R : Infinity));
-    const travelled = tangentToward(before, player.dir);
-    if (travelled.lengthSq() > 0.5) player.facing.lerp(travelled, 1 - Math.exp(-dt * 12));
-    reproject(player.facing, player.dir);
+    distance = previousDir.angleTo(player.dir) * R;
+    turnTraveler(tangentToward(previousDir, player.dir, right), 1 - Math.exp(-dt * 12));
     els.hint.style.opacity = "0";
   }
-  player.speed += (speed - player.speed) * (1 - Math.exp(-dt * 10));
-
+  // Drive the gait by actual surface travel after collision resolution. A
+  // blocked traveler stops stepping instead of kicking up dust on the spot.
+  const measured = dt > 0 ? Math.min(speed, distance / dt) : 0;
+  player.speed += (measured - player.speed) * (1 - Math.exp(-dt * 14));
   const up = player.dir;
-  const x = new THREE.Vector3().crossVectors(up, player.facing);
-  tmpM.makeBasis(x, up, player.facing);
+  tmpM.makeBasis(right.crossVectors(up, player.facing), up, player.facing);
   traveler.group.quaternion.setFromRotationMatrix(tmpM);
-  traveler.group.position.copy(up).multiplyScalar(surfaceRadius(up) - 0.01);
+  traveler.group.position.copy(up).multiplyScalar(surfaceRadius(up) - .01);
 
-  // One stride is about 0.6 world units of arc, so the feet plant without sliding.
-  const s = Math.min(1, player.speed / 2.0);
-  const prevStep = Math.sin(player.phase);
-  player.phase += dt * Math.max(player.speed, 0.001) * Math.PI / 0.6 * (s > 0.05 ? 1 : 0);
-  if (s > 0.4 && Math.sign(prevStep) !== Math.sign(Math.sin(player.phase))) {
-    world.kickDust(traveler.group.position, player.dir);
+  const phase = player.phase;
+  const stepLength = .15 + .425 * Math.min(1, measured / 2.15);
+  player.phase += Math.min(distance, speed * dt) * Math.PI / stepLength;
+  if (measured > .35 && Math.sign(Math.cos(phase)) !== Math.sign(Math.cos(player.phase))) {
+    if (!reduceMotion.matches) world.kickDust(traveler.group.position, player.dir);
     sound.step();
   }
-  const swing = Math.sin(player.phase) * 0.9 * s;
-  traveler.legs[0].rotation.x = swing;
-  traveler.legs[1].rotation.x = -swing;
-  traveler.arms[0].rotation.x = -swing * 0.7;
-  traveler.arms[1].rotation.x = swing * 0.7;
-  traveler.group.rotateX(-0.12 * s);
-  const idle = 1 - s;
-  const hopT = (time - react.hop) / 0.45;
-  const hop = hopT > 0 && hopT < 1 ? Math.sin(hopT * Math.PI) : 0;
-  const landT = time - react.land;
-  const landSquash = landT > 0 && landT < 0.9 ? Math.sin(landT * 16) * Math.exp(-landT * 6) * 0.22 : 0;
-  const breathe = Math.sin(time * 2.1) * 0.018 * idle;
-  const sy = 1 - landSquash + breathe + hop * 0.08;
-  traveler.body.scale.set(1 / Math.sqrt(sy), sy, 1 / Math.sqrt(sy));
-  traveler.body.position.y = Math.abs(Math.sin(player.phase)) * 0.04 * s + hop * 0.16;
-  traveler.head.rotation.z = Math.sin(time * 1.3) * 0.04 * idle;
-  traveler.head.rotation.x = -hop * 0.25;
-  traveler.head.rotation.y = Math.sin(time * 0.37) * Math.sin(time * 0.23 + 1) * 0.7 * idle * (sheetState ? 0.2 : 1);
-  traveler.pack.position.y = 0.58 - (traveler.drop ?? TRAVELER_DROP) + Math.abs(Math.cos(player.phase)) * 0.025 * s;
-  traveler.pack.rotation.x = -0.08 * s;
-  traveler.charm.rotation.z = Math.sin(player.phase) * 0.5 * s + Math.sin(time * 1.7) * 0.08;
-  traveler.scarf.rotation.z = 0.12 + Math.sin(player.phase + 0.6) * 0.22 * s + Math.sin(time * 1.9) * 0.05;
-  traveler.scarf.rotation.x = -0.12 - 0.18 * s * (0.6 + 0.4 * Math.sin(player.phase * 2));
-  traveler.eyes?.forEach(eye => { eye.scale.y = Math.sin(time * 0.8) > 0.97 ? 0.08 : 1.25; });
-
+  const target = cam.mode === "focus" && !replay?.wide ? objects[cam.focusId] : null;
+  poseTraveler(dt, time, target);
   updateNearby();
 }
 
@@ -1521,12 +1800,20 @@ function occludedByPlanet(point) {
 function updateLabels() {
   const w = window.innerWidth;
   const h = window.innerHeight;
+  if (twilight.active || sheetState || cam.mode === "intro") {
+    labelEls.forEach(({ el }) => { el.style.opacity = "0"; });
+    return;
+  }
   const nextId = nextQuest()?.id;
+  const panel = els.questCard.getBoundingClientRect();
+  const bound = els.routeDock.hidden ? h : els.routeDock.getBoundingClientRect().top;
+  const center = cam.mode === "overview" ? new THREE.Vector3().project(camera) : null;
   const candidates = labelEls.map(label => {
     const onMillWalk = autoTarget === "workshop" && walkWaypoints;
-    let visible = !sheetState && (!onMillWalk || label.id === "workshop");
+    let visible = !onMillWalk || label.id === "workshop";
     if (label.far) {
       const p = farPlanets.find(item => item.id === label.id);
+      if (!p.group.visible) visible = false;
       labelPos.copy(p.group.position).add(new THREE.Vector3(0, p.r + 1.2, 0));
     } else {
       const obj = objects[label.id];
@@ -1536,26 +1823,38 @@ function updateLabels() {
     if (visible && occludedByPlanet(labelPos)) visible = false;
     const projected = labelPos.clone().project(camera);
     if (projected.z > 1) visible = false;
-    const sx = (projected.x * 0.5 + 0.5) * w;
-    const sy = (-projected.y * 0.5 + 0.5) * h;
+    let sx = (projected.x * 0.5 + 0.5) * w;
+    let sy = (-projected.y * 0.5 + 0.5) * h;
+    // Offset labels radially in screen space, including after the globe rotates.
+    // The anchor sits at the bottom of each label, so allow extra room below.
+    if (center && !label.far) {
+      const dx = (projected.x - center.x) * w * .5;
+      const dy = (center.y - projected.y) * h * .5;
+      const radius = Math.max(16,Math.hypot(dx,dy));
+      const pad = label.el.offsetWidth * .5 + 6;
+      sx = THREE.MathUtils.clamp(sx + dx/radius * 28, pad, w-pad);
+      sy += dy/radius * 15 + Math.max(0,dy/radius) * label.el.offsetHeight;
+    }
     // Keep labels clear of the HUD at the top and fully on screen; hide rather than clip.
-    if (sx < 44 || sx > w - 44 || sy < 120 || sy > h - 24) visible = false;
-    // The intro copy already names every stop; labels appear once the traveler lands.
-    if (cam.mode === "intro") visible = false;
+    const half = label.el.offsetWidth * .5 + 5;
+    const height = label.el.offsetHeight + 6;
+    if (sx < half || sx > w - half || sy - height < panel.top + 46 || sy > bound - 5
+      || (sx - half < panel.right && sy - height < panel.bottom)) visible = false;
     const rank = label.far ? 0
       : label.id === nextId ? 5
         : label.id === lastNearId ? 4
           : isDone(label.id) ? 1 : 3;
-    return { label, visible, sx, sy, rank };
+    return { label, visible, sx, sy, rank, half, height };
   });
   candidates.sort((a, b) => b.rank - a.rank);
   const placed = [];
   candidates.forEach(item => {
-    if (item.visible && placed.some(other => Math.hypot(other.sx - item.sx, other.sy - item.sy) < 58)) {
+    if (item.visible && placed.some(other => Math.abs(other.sx - item.sx) < item.half + other.half
+      && item.sy > other.sy - other.height && other.sy > item.sy - item.height)) {
       item.visible = false;
     }
     if (item.visible) placed.push(item);
-    item.label.el.style.opacity = item.visible ? (item.label.el.classList.contains("is-locked") ? "0.65" : "1") : "0";
+    item.label.el.style.opacity = item.visible ? (item.label.el.classList.contains("is-locked") ? "0.95" : "1") : "0";
     if (item.visible) {
       item.label.el.style.transform = `translate(${item.sx}px, ${item.sy}px) translate(-50%, -100%)`;
     }
@@ -1572,17 +1871,26 @@ farPlanets.forEach(p => p.hit.forEach(mesh => { hitList.push(mesh); hitOwner.set
 
 function handleTap(clientX, clientY) {
   // Labels stay pointer-events:none so dragging still rotates the view; hit-test their boxes here.
+  let nearest = null;
+  let gap = Infinity;
   for (const label of labelEls) {
     if (label.far || label.el.style.opacity === "0") continue;
     const r = label.el.getBoundingClientRect();
-    if (clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom) {
-      goTo(label.id);
-      return;
-    }
+    // A 44px touch area without larger pills. Prefer a direct hit to
+    // any neighbour's extended area when the two overlap.
+    const dx = Math.abs(clientX - (r.left + r.right) / 2);
+    const dy = Math.abs(clientY - (r.top + r.bottom) / 2);
+    if (dx > Math.max(22, r.width / 2) || dy > Math.max(22, r.height / 2)) continue;
+    const d = Math.hypot(Math.max(0, dx - r.width / 2), Math.max(0, dy - r.height / 2));
+    if (d < gap) { nearest = label.id; gap = d; }
   }
+  if (nearest) { goTo(nearest); return; }
   const ndc = new THREE.Vector2((clientX / window.innerWidth) * 2 - 1, -(clientY / window.innerHeight) * 2 + 1);
   raycaster.setFromCamera(ndc, camera);
-  const hit = raycaster.intersectObjects(hitList, false)[0];
+  const hit = raycaster.intersectObjects(hitList, false).find(item => {
+    const owner = hitOwner.get(item.object);
+    return owner.type === "object" || owner.planet.group.visible;
+  });
   if (hit) {
     const owner = hitOwner.get(hit.object);
     if (owner.type === "object") goTo(owner.id);
@@ -1642,6 +1950,7 @@ function hideStick() {
 }
 
 els.canvas.addEventListener("pointerdown", event => {
+  if (cam.mode === "intro") return;
   try {
     els.canvas.setPointerCapture(event.pointerId);
   } catch (error) {
@@ -1730,31 +2039,81 @@ els.canvas.addEventListener("pointercancel", endPointer);
 
 els.canvas.addEventListener("wheel", event => {
   event.preventDefault();
+  if (cam.mode === "intro") return;
   const f = Math.exp(event.deltaY * 0.001);
   cam.zoom = THREE.MathUtils.clamp(cam.zoom * f, 0.6, 1.8);
   orbit.scale = THREE.MathUtils.clamp(orbit.scale * f, 0.6, 1.5);
 }, { passive: false });
 
 window.addEventListener("keydown", event => {
-  if (event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLInputElement) return;
+  if (event.defaultPrevented || event.target.closest?.("textarea, input, [contenteditable]")) return;
+  if (event.target.closest?.("button, a") && ["Space", "Enter"].includes(event.code)) return;
   if (event.code === "Escape") {
     closeSheet();
     return;
   }
   if ((event.code === "Enter" || event.code === "Space") && !sheetState) {
     if (cam.mode === "intro") {
-      sound.start();
-      setFollow();
+      land(true);
     }
     else if (lastNearId) openObject(lastNearId);
     event.preventDefault();
     return;
   }
-  input.keys.add(event.code);
+  if (!sheetState) input.keys.add(event.code);
 });
 
 window.addEventListener("keyup", event => input.keys.delete(event.code));
 window.addEventListener("blur", () => input.keys.clear());
+
+// The bench can be visited from the cover or while answering question three.
+// Preserve both an unfinished slider value and the visitor's location.
+let restState;
+function placeAtDusk(enter) {
+  coverPage = cam.mode === "intro" ? 1 : 0;
+  world.setCoverPage(coverPage);
+  world.setChapter(enter || cam.mode === "focus" ? "bench" : null,10);
+  updateBenchGaze(true);
+  updateCamera(0,clockNow,true);
+  updatePlayer(0,clockNow);
+  world.snap();
+}
+const twilight = createTwilight({
+  world,sound,reduceMotion,
+  toggle() { els.soundBtn.click(); },
+  onEnter() {
+    const score = document.getElementById("scoreInput");
+    restState = {mode:cam.mode, id:cam.focusId, sitting:player.sitting, dir:player.dir.clone(),
+      facing:player.facing.clone(), forward:camForward.clone(), preview:sheetState && score ? {play:Number(score.value)} : {}};
+    input.keys.clear();
+    cam.mode="focus";
+    cam.focusId="bench";
+    seatOnBench();
+    syncWorld({play:9.4});
+    placeAtDusk(true);
+  },
+  onLeave() {
+    if (!restState.sitting) standFromBench();
+    cam.mode=restState.mode;
+    cam.focusId=restState.id;
+    player.dir.copy(restState.dir);
+    player.facing.copy(restState.facing);
+    camForward.copy(restState.forward);
+    syncWorld(restState.preview);
+    restState=null;
+    if (cam.mode==="intro") measureCover();
+    placeAtDusk(false);
+  },
+  takePicture() {
+    const portrait=camera.clone();
+    portrait.clearViewOffset();
+    applyView(portrait,9/16);
+    portrait.position.copy(cam.look).addScaledVector(cam.dir,distanceFor(4.58));
+    portrait.up.copy(cam.up);
+    portrait.lookAt(cam.look);
+    return world.snapshot(portrait,1080,1920,true).toDataURL("image/png");
+  }
+});
 
 // ---------- loop ----------
 
@@ -1820,12 +2179,13 @@ const focusPoint = new THREE.Vector3();
 let benchGaze = 0;
 let benchGazeAt = performance.now();
 
-function updateBenchGaze() {
+function updateBenchGaze(snap = false) {
   const now = performance.now();
   // Wall time, capped, so a long frame still eases instead of freezing the handoff.
   const dt = Math.min(0.2, Math.max(0, (now - benchGazeAt) / 1000));
   benchGazeAt = now;
   const want = cam.mode === "focus" && cam.focusId === "bench" ? 1 : 0;
+  if (snap || replay || reduceMotion.matches) benchGaze = want;
   benchGaze += (want - benchGaze) * (1 - Math.exp(-Math.max(dt, 0.001) * 1.35));
   if (Math.abs(want - benchGaze) < 0.001) benchGaze = want;
   world.setBenchGaze(benchGaze);
@@ -1833,7 +2193,7 @@ function updateBenchGaze() {
 
 // Keep the tilt-shift band on whatever the camera is about: the traveler, the open object, or the planet.
 function updateFocus() {
-  if (cam.mode === "focus" && objects[cam.focusId]) focusPoint.copy(objects[cam.focusId].dir).multiplyScalar(R + 0.4);
+  if (cam.mode === "focus" && !replay?.wide && objects[cam.focusId]) focusPoint.copy(objects[cam.focusId].dir).multiplyScalar(R + 0.4);
   else if (cam.mode === "follow") focusPoint.copy(traveler.group.position).addScaledVector(player.dir, 0.5);
   else focusPoint.set(0, 0, 0);
   world.setFocus(THREE.MathUtils.clamp(focusPoint.project(camera).y * 0.5 + 0.5, 0.1, 0.9));
@@ -1861,15 +2221,23 @@ function frame() {
   const time = clock.elapsedTime;
   measure(rawDt, time);
   clockNow = time;
+  twilight.advance(rawDt);
+  updateReplay(Math.min(rawDt, .2));
   updateBenchGaze();
-  coverPage = THREE.MathUtils.damp(coverPage, cam.mode === "intro" ? 1 : 0, 3.4, dt);
-  world.setCoverPage(coverPage);
+  const pageTarget = cam.mode === "intro" || cam.mode === "overview" ? 1 : 0;
+  coverPage = reduceMotion.matches ? pageTarget : THREE.MathUtils.damp(coverPage, pageTarget, 3.4, dt);
+  world.setCoverPage(replay?.wide ? 1 : coverPage);
+  if (cam.mode === "overview") world.frameSky(.5, .5, Math.max(1, innerWidth / innerHeight), Math.max(1, innerHeight / innerWidth));
+  world.setChapter(cam.mode === "focus" && !replay?.wide ? cam.focusId : null, replay || reduceMotion.matches ? 10 : dt);
   world.update(dt, time);
-  sound.tick(Number(life.answers.dashboard.play ?? 5) / 10);
+  sound.tick(twilight.active ? 1 - .74*twilight.position : Number(life.answers.dashboard.play ?? 5) / 10);
   updatePlayer(dt, time);
+  updateLetter(dt,time);
+  shared.uFeet.value.copy(traveler.group.position);
   updateCamera(dt, time);
   updateFocus();
   updateSeeThrough();
+  motes.update(time, els.canvas.height);
   world.render(camera, time);
   updateLabels();
   if (!started) {

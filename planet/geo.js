@@ -33,11 +33,11 @@ import * as THREE from "three";
   chunk.lights_fragment_end += `
 #if defined( STANDARD ) && NUM_DIR_LIGHTS > 0 && ! defined( TOON_GROUND )
 	float toonRim = 1.0 - saturate( dot( geometryNormal, geometryViewDir ) );
-	toonRim = 0.22 * smoothstep( 0.53, 0.80, toonRim ) * smoothstep( -0.2, 0.35, dot( geometryNormal, directionalLights[ 0 ].direction ) );
+	toonRim = 0.47 * smoothstep( 0.39, 0.84, toonRim ) * smoothstep( -0.34, 0.32, dot( geometryNormal, directionalLights[ 0 ].direction ) );
 	// Lift the silhouette to just above the fully lit step rather than adding light on top of it:
 	// an additive rim pushed every pale surface past the bloom threshold and fogged the frame.
 	vec3 toonLit = 0.94 * directionalLights[ 0 ].color * BRDF_Lambert( material.diffuseColor );
-	reflectedLight.directDiffuse = mix( reflectedLight.directDiffuse, max( reflectedLight.directDiffuse, toonLit ), toonRim );
+	reflectedLight.directDiffuse = mix( reflectedLight.directDiffuse, max( reflectedLight.directDiffuse, toonLit + vec3(.28,.15,.058) ), toonRim );
 #endif
 `;
 }
