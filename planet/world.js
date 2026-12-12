@@ -53,16 +53,19 @@ export function createWorld(canvas) {
   function bakeEnv(play) {
     const page = skyUniforms.uCoverPage.value;
     const skyUp = skyUniforms.uSkyUp.value.clone();
+    const seat = skyUniforms.uSeat.value;
     try {
       skyUniforms.uCoverPage.value = 0;
+      skyUniforms.uSeat.value = 0;
       skyUniforms.uSkyUp.value.copy(Y);
-      const next = pmrem.fromScene(envScene, 0.05, 1, 400);
+      const next = pmrem.fromScene(envScene, 0.038, 1, 400);
       scene.environment = next.texture;
       envTarget?.dispose();
       envTarget = next;
       envPlay = play;
     } finally {
       skyUniforms.uCoverPage.value = page;
+      skyUniforms.uSeat.value = seat;
       skyUniforms.uSkyUp.value.copy(skyUp);
     }
   }
@@ -140,7 +143,7 @@ export function createWorld(canvas) {
   }
   [spring.group, workshop.group, lanterns.group, bench.group, vine.group, sign.group].forEach((g, i) => {
     g.userData.baseScale = g.scale.clone();
-    popIn(g, 0.05 + i * 0.06, 0.6);
+    popIn(g, 0.05 + i * 0.06, 0.96);
   });
 
   layout.workshop.front = Z.clone().applyQuaternion(workshop.group.quaternion);
@@ -168,7 +171,7 @@ export function createWorld(canvas) {
     const tree = buildTree(rand, s);
     placeOnPlanet(tree.group, dir, rand() * 6, -0.04);
     scene.add(tree.group);
-    popIn(tree.group, 0.15 + trees.length * 0.05);
+    popIn(tree.group, 0.15 + trees.length * 0.05, 0.96);
     tree.wind = WIND.clone().applyQuaternion(tree.group.quaternion.clone().invert());
     trees.push(tree);
     blockers.push({ dir, radius: (0.22 * s) / R });
@@ -268,6 +271,7 @@ export function createWorld(canvas) {
   }
   function setBenchGaze(value) {
     benchGaze = THREE.MathUtils.clamp(value, 0, 1);
+    skyUniforms.uSeat.value = benchGaze;
   }
 
   const current = { health: 0.5, work: 0.5, play: 0.5, love: 0.5, gravity: 0, designable: 0, problem: 0 };
@@ -331,8 +335,8 @@ export function createWorld(canvas) {
 
   let cull = null;
   const cullTmp = new THREE.Vector3();
-  function setNearCull(dir, look) {
-    cull = dir ? { dir, look } : null;
+  function setNearCull(dir, look, travelerPos) {
+    cull = dir ? { dir, look, travelerPos } : null;
   }
 
   function applyHealth(h) {
@@ -410,7 +414,7 @@ export function createWorld(canvas) {
       smoke.mesh.material.color.copy(smokeLight).lerp(smokeDark, shade);
       // Ease in, hold, ease out — no mid-life brightness spike like the old sine curve.
       alphas.setX(i, THREE.MathUtils.smoothstep(k, 0, 0.12)
-        * (1 - THREE.MathUtils.smoothstep(k, 0.55, 1)) * (0.42 + (1 - w) * 0.3));
+        * (1 - THREE.MathUtils.smoothstep(k, 0.55 - coverPage * .36, 1 - coverPage * .5)) * (0.42 + (1 - w) * 0.3));
     }
     smoke.mesh.instanceMatrix.needsUpdate = true;
     alphas.needsUpdate = true;
@@ -476,10 +480,10 @@ export function createWorld(canvas) {
       const fromEdge = Math.min(i, lanterns.bulbs.length - 1 - i);
       const rank = fromEdge * 2 + (i < lanterns.bulbs.length / 2 ? 0 : 1);
       const on = rank < lit ? 1 : 0;
-      bulb.material.color.set(on ? 0xffd27a : 0x5e5866);
+      bulb.material.color.set(on ? 0xffc851 : 0x3c384b);
       bulb.material.emissive.copy(bulbOff).lerp(bulbOn, on);
-      bulb.material.emissiveIntensity = 0.7;
-      bulb.scale.setScalar(1 + bumpAt(fx.bulbs + fromEdge * 0.09, 0.35) * 0.9 * on);
+      bulb.material.emissiveIntensity = 0.88;
+      bulb.scale.setScalar(0.92 + 0.15 * on + bumpAt(fx.bulbs + fromEdge * 0.09, 0.35) * 0.9 * on);
     });
 
     const play = current.play;
@@ -501,7 +505,7 @@ export function createWorld(canvas) {
     scene.fog.color.copy(shared.uHaze.value);
     clouds.materials.forEach(m => {
       m.color.copy(cloudDull).lerp(cloudVivid, mood.vivid * 0.7);
-      m.opacity = THREE.MathUtils.lerp(0.70 - 0.32 * villageBlend, 0.035, coverPage);
+      m.opacity = THREE.MathUtils.lerp(0.70 - 0.32 * villageBlend, 0.0, coverPage);
     });
     atmosphere.material.uniforms.uStrength.value = 0.11 + mood.vivid * 0.09;
 
@@ -520,6 +524,12 @@ export function createWorld(canvas) {
       tree.crown.rotation.z = -tree.wind.x * canopyBreeze * (0.075 + Math.sin(time + tree.phase) * 0.012);
       tree.crown.rotation.x = tree.wind.z * canopyBreeze * 0.07;
       tree.group.visible = !cull || cullTmp.copy(tree.group.position).sub(cull.look).dot(cull.dir) < 1.2;
+      if (tree.group.visible && cull?.travelerPos) {
+        // Keep the mill visitor's silhouette clear of background foliage.
+        cullTmp.copy(tree.group.position).multiplyScalar(1.22).sub(cull.travelerPos);
+        cullTmp.addScaledVector(cull.dir, -cullTmp.dot(cull.dir));
+        if (cullTmp.lengthSq() < 2.3) tree.group.visible = false;
+      }
     });
     bushes.forEach(bush => {
       bush.visible = !cull || cullTmp.copy(bush.position).sub(cull.look).dot(cull.dir) < 1.2;
@@ -568,28 +578,52 @@ export function createWorld(canvas) {
   function render(cam, time) {
     sky.position.copy(cam.position);
     skyUniforms.uCoverPage.value = coverPage;
+    skyUniforms.uAspect.value = cam.aspect;
     post.render(cam, time);
   }
 
-  function snapshot(cam, size) {
+  function snapshot(cam, size, height = size) {
+    // A postcard can be requested from any stop, even while a foreground tree is culled.
+    const frame = skyUniforms.uFrame.value.clone();
+    const page = skyUniforms.uCoverPage.value;
+    const seat = skyUniforms.uSeat.value;
+    const hole = shared.uHole.value.clone();
+    const foliage = [...trees.map(t => t.group), ...bushes];
+    const visibility = [...foliage, workshop.smoke.mesh, ...farPlanets.map(p => p.group)].map(obj => [obj, obj.visible]);
     const fog = scene.fog;
     const cloudsVisible = clouds.group.visible;
     const skyPosition = sky.position.clone();
     const sizeBefore = renderer.getSize(new THREE.Vector2());
     try {
       renderer.setPixelRatio(1);
-      renderer.setSize(size, size, false);
-      post.setSize(size, size, 1);
+      if (height !== size) {
+        skyUniforms.uFrame.value.set(.5, .5, size / 835, height / 835);
+        skyUniforms.uCoverPage.value = 1;
+        skyUniforms.uSeat.value = 0;
+        shared.uHole.value.set(0, 0, 0, 0);
+        foliage.forEach(obj => { obj.visible = true; });
+        // A plume can randomly rise into the postcard headline.
+        workshop.smoke.mesh.visible = false;
+        farPlanets.forEach(p => { p.group.visible = false; });
+      }
+      renderer.setSize(size, height, false);
+      post.setSize(size, height, 1);
       post.setTiltShift(false);
       clouds.group.visible = false;
       sky.position.copy(cam.position);
       scene.fog = null;
       post.render(cam, 0);
       const out = document.createElement("canvas");
-      out.width = out.height = size;
-      out.getContext("2d").drawImage(renderer.domElement, 0, 0, size, size);
+      out.width = size;
+      out.height = height;
+      out.getContext("2d").drawImage(renderer.domElement, 0, 0, size, height);
       return out;
     } finally {
+      skyUniforms.uFrame.value.copy(frame);
+      skyUniforms.uCoverPage.value = page;
+      skyUniforms.uSeat.value = seat;
+      shared.uHole.value.copy(hole);
+      visibility.forEach(([obj, visible]) => { obj.visible = visible; });
       scene.fog = fog;
       sky.position.copy(skyPosition);
       clouds.group.visible = cloudsVisible;
@@ -605,6 +639,7 @@ export function createWorld(canvas) {
 
   return {
     renderer, scene, camera, sky, clouds: clouds.group, trees: trees.map(t => t.group), bushes, objects, farPlanets, blockers,
+    frameSky: (x, y, sx, sy) => skyUniforms.uFrame.value.set(x, y, sx, sy),
     setCoverPage: value => { coverPage = value; },
     setTargets, snap, update, render, setSize, setQuality, snapshot, kickDust, celebrate, setDiaryReady, setNearCull,
     setFocus: post.setFocus, setSeeThrough, setVillageHorizon, setBenchGaze, get benchGaze() { return benchGaze; }, get resolutionScale() { return 1; },

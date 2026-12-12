@@ -259,14 +259,18 @@ function waterMaterial() {
         float rad = length(vPond) / 0.85;
         float ang = atan(vPond.y, vPond.x);
         float health = clamp(uHealth, 0.0, 1.0);
-        vec3 clearCol = mix(vec3(0.08, 0.32, 0.33), vec3(0.34, 0.63, 0.56), smoothstep(0.05, 0.92, rad));
+        vec3 clearCol = mix(vec3(0.023, 0.26, 0.31), vec3(0.11, 0.58, 0.51), smoothstep(0.05, 0.92, rad));
         vec3 murkCol = mix(vec3(0.22, 0.25, 0.13), vec3(0.39, 0.41, 0.24), smoothstep(0.05, 0.92, rad));
-        vec3 waterCol = mix(murkCol, clearCol, health);
+        vec3 waterCol = mix(murkCol, clearCol, smoothstep(0.02, 0.69, health));
         waterCol = mix(waterCol, vec3(0.32, 0.4, 0.22), (1.0 - smoothstep(0.2, 0.55, health)) * step(0.55, hash21(floor(vPond * 14.0))) * 0.18);
         float foam = smoothstep(0.83, 0.98, rad) * (0.24 + 0.54 * health);
         foam *= 0.7 + 0.3 * sin(ang * 10.0 + uTime * 1.5);
         waterCol = mix(waterCol, vec3(0.78, 0.88, 0.81), foam * 0.70);
         waterCol += vec3(0.55, 0.85, 0.95) * uBurst * (1.0 - smoothstep(0.0, 1.0, rad)) * 0.35;
+        // Broken rings, strongest in clean water. Keep the middle of the spring glassy.
+        float crest = smoothstep(.87, .995, sin(rad * 25.0 - uTime * 2.1 + .26 * sin(ang * 4.)));
+        float reflection = smoothstep(.2, .8, cos(ang * 2. + rad * 4. + .7 * sin(uTime)));
+        waterCol += vec3(.21,.28,.24) * crest * reflection * smoothstep(.08,.3,rad) * health;
         diffuseColor.rgb = waterCol;`)
       .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
         vec3 V = normalize(vViewPosition);
@@ -328,9 +332,20 @@ export function buildSpring(rand) {
     pad.position.set(x, 0.05, z);
     group.add(pad);
     if (i === 0) {
-      const bloom = new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 8), mat(0xffd0e0));
-      bloom.position.set(x, 0.08, z);
-      group.add(bloom);
+      const petal = new THREE.SphereGeometry(.026, 8, 6);
+      const white = mat(0xffc5cf);
+      for (let j = 0; j < 7; j++) {
+        const a = j * 2 * Math.PI / 7;
+        const bloom = new THREE.Mesh(petal, white);
+        bloom.scale.set(1, .72, 2.05);
+        bloom.rotation.order = "YXZ";
+        bloom.rotation.set(-.55, a, 0);
+        bloom.position.set(x + Math.sin(a)*.051, .087, z + Math.cos(a)*.051);
+        group.add(bloom);
+      }
+      const center = new THREE.Mesh(petal, mat(0xffb646));
+      center.position.set(x, .095, z);
+      group.add(center);
     }
   });
 

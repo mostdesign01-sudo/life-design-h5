@@ -8,9 +8,9 @@ const GROUND_GLSL = /* glsl */`
   ${NOISE_GLSL}
   vec3 meadowOf(float p) {
     // Broad bands of sage and moss, not high-frequency detail, should read on a phone.
-    vec3 a = vec3(0.51, 0.57, 0.36);
-    vec3 b = vec3(0.37, 0.45, 0.29);
-    vec3 c = vec3(0.25, 0.36, 0.26);
+    vec3 a = vec3(0.43, 0.59, 0.27);
+    vec3 b = vec3(0.24, 0.44, 0.24);
+    vec3 c = vec3(0.13, 0.32, 0.21);
     return p < 0.5 ? mix(a, b, p * 2.0) : mix(b, c, (p - 0.5) * 2.0);
   }
   vec3 strawOf(float p) {
