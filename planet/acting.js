@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { leaveSeat, sitTraveler } from "./seat.js";
+import { surfaceRadius } from "./geo.js";
 
 const { smoothstep, clamp } = THREE.MathUtils;
 const { sin, cos } = Math;
@@ -24,6 +26,44 @@ function sole(hip, pitch) {
   return hip * cos(pitch) + (pitch > 0 ? .124 : -.052) * sin(pitch);
 }
 
+// Sample a point on a rigid limb before the scene matrices update. Use the
+// local transforms directly so contact doesn't trigger a tree traversal.
+const contact = new THREE.Vector3();
+function groundGap({ body, group }, limb, x, y, z) {
+  contact.set(x, y, z).multiply(limb.scale).applyQuaternion(limb.quaternion).add(limb.position)
+    .multiply(body.scale).applyQuaternion(body.quaternion).add(body.position)
+    .applyQuaternion(group.quaternion).add(group.position);
+  return contact.length() - surfaceRadius(contact.normalize());
+}
+
+function bootGap(traveler, leg, angle) {
+  // Move smoothly between heel and toe as the sole rolls through horizontal.
+  const toe = smoothstep(angle, -.04, .04);
+  return traveler.body.name === "body"
+    ? groundGap(traveler, leg, Math.sign(leg.position.x) * .016, -.3745, -.053 + .178 * toe)
+    : groundGap(traveler, leg, 0, -.395, -.04 + .12 * toe);
+}
+
+function plantOnGlobe(traveler, swing, gait, hop) {
+  const { legs, arms, body } = traveler;
+  // Leave a small margin for the facets of the rendered ground and preserve
+  // the full jump. Just three surface samples per frame, regardless of mesh size.
+  const support = Math.min(bootGap(traveler, legs[0], swing), bootGap(traveler, legs[1], -swing));
+  const target = .145 * hop - .003;
+  body.position.y += clamp(target - support, -.04, .04);
+
+  // Raise or lower the entire shoulder so the fingers stay on the grip.
+  // Restore the bind height first, including on the first frame off the bench.
+  const arm = arms[1];
+  const glb = body.name === "body";
+  arm.position.y = glb ? .701 : .7 - traveler.drop;
+  const tip = glb ? groundGap(traveler, arm, .118, -.699, .096)
+    : groundGap(traveler, arm, .02, -.65, .044);
+  const correction = (target - tip) / (body.scale.y * cos(body.rotation.x));
+  // During the airborne part of a step let the stick swing clear.
+  arm.position.y += clamp(correction, -.023 * (1 - gait), .025);
+}
+
 export function createActing(traveler, player, react, reduced) {
   const sight = new THREE.Vector3();
   const side = new THREE.Vector3();
@@ -34,6 +74,7 @@ export function createActing(traveler, player, react, reduced) {
   return function pose(dt, time, object) {
     const { body, legs, arms, head, pack, scarf, charm, eyes } = traveler;
     const { sitting, phase, dir, facing } = player;
+    if (!sitting) leaveSeat(traveler);
     const id = object?.id;
     const still = reduced.matches;
     const stride = sitting ? 0 : Math.min(1, player.speed / 2.1);
@@ -83,7 +124,10 @@ export function createActing(traveler, player, react, reduced) {
         case "lanterns": // look across the string, opening the free hand
           targetLean += .90 * slope + .026 * notice;
           targetYaw += .24 * notice * sin((t - 1.1) * 2.4);
-          targetReach = .61 * notice;
+          // Raise a cupped hand, wait for the firefly and lower it again.
+          const cup = smoothstep(t,.14,.97)*(1-smoothstep(t,2.12,3.08));
+          targetReach = 1.32 * cup * idle;
+          targetPitch += .08 * cup;
           break;
         case "vine":
           targetTilt -= .14 * notice;
@@ -91,7 +135,9 @@ export function createActing(traveler, player, react, reduced) {
           break;
         case "sign": // glance from the page to the light
           targetPitch -= .47 * notice;
-          targetReach = .33 * notice;
+          const slip = Math.max(player.delivering ?? -1,0);
+          targetReach = player.writing ? (.89 + .41*smoothstep(slip,0,.44))*(1-smoothstep(slip,.68,1.18)) : .33*notice;
+          targetLean += .16*smoothstep(slip,.04,.48)*(1-smoothstep(slip,.73,1.18));
           break;
       }
     }
@@ -123,18 +169,19 @@ export function createActing(traveler, player, react, reduced) {
     body.position.y = sitting ? 0 : (support - hip * cos(lean)) * sy + hop * .145;
     legs[0].position.y = hip + left;
     legs[1].position.y = hip + right;
-    if (sitting) {
-      legs[0].rotation.x += notice * .14;
-      legs[1].rotation.x -= notice * .11;
-    } else {
+    if (!sitting) {
       legs[0].rotation.set(swing - lean, 0, 0);
       legs[1].rotation.set(-swing - lean, 0, 0);
       arms[0].rotation.set(-swing * .72 - reach - .28 * hop, 0, -.12 * reach);
       // The walking stick is part of the right hand mesh. Limit its arc so
       // the tip doesn't swing up behind the traveler or through the ground.
       // Move the tip slightly ahead of the boots as the shoulder drops.
-      const plant = .12 * smoothstep(lean, .14, .37);
-      arms[1].rotation.set(-lean - plant + .30 * swing - .09 * hop, 0, .035 * gait);
+      // The shorter stand-in has a straight staff with a longer reach.
+      const bend = smoothstep(lean, .14, .37);
+      const plant = body.name === "body" ? .12 * bend - .30 * swing
+        : .205 + .05 * bend + .06 * gait - .18 * swing;
+      arms[1].rotation.set(-lean - plant - .09 * hop, 0, .035 * gait);
+      plantOnGlobe(traveler, swing, gait, hop);
     }
     head.rotation.set(pitch - .48 * lean - hop * .16 + wave * .017 * idle, yaw, tilt);
     const lid = still ? 1 : 1 - .94 * blink(time);
@@ -152,5 +199,6 @@ export function createActing(traveler, player, react, reduced) {
     charm.rotation.z = pendulum;
     scarf.rotation.set(-.12 - .21 * bounce - .085 * wave,
       -.24 * stride + .035 * wave, .10 + .18 * pendulum + .058 * wave - .12 * hop);
+    if (sitting) sitTraveler(traveler,object.parts[0],time,notice,still);
   };
 }

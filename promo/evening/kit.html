@@ -233,8 +233,9 @@
         }
         nav {
           margin: 20px 0 10px;
-          flex-direction: row;
-          justify-content: space-between;
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          column-gap:18px;
         }
         button {
           font-size: 15px;
@@ -266,19 +267,20 @@
     </style>
   </head>
   <body>
-    <header><span>✦　星 球 手 记</span><a href="Planet-Evening.html">去星球走走　↗</a></header>
+    <header><span>✦　星 球 邮 局</span><a href="Planet-Evening.html">去星球走走　↗</a></header>
     <main>
       <section class="cinema">
         <div>
           <span class="eyebrow">黄昏放映室</span>
           <h1>你的小星球</h1>
-          <p class="lead">今天走慢一点。<br />坡上有张长椅，刚好看得见日落。</p>
+          <p class="lead">把今天，寄给明天的自己。<br />背包里有张明信片，刚好够写一句话。</p>
           <nav aria-label="选择影片">
             <button aria-pressed="true" data-film="30s">玩法片<span>30 秒</span></button>
             <button aria-pressed="false" data-film="10s">短片<span>10 秒</span></button>
             <button aria-pressed="false" data-film="Quiet">无字版<span>30 秒</span></button>
+            <!-- dusk-choice -->
           </nav>
-          <p id="info" aria-live="polite">沿途给四件事打个分，走到第六站，给自己寄一张明信片。</p>
+          <p id="info" aria-live="polite">看泉水变清，风车慢下来。走到第六站，把信投进红邮筒。</p>
           <a id="save" href="video/Planet-30s.mp4" download>下载当前影片 ↓</a>
         </div>
         <video
@@ -315,6 +317,7 @@
         </div>
         <a href="art/Planet-16x9.jpg"><img loading="lazy" src="art/Planet-16x9.jpg" alt="星球横版主视觉" /></a>
       </section>
+      <!-- wallpapers -->
       <section class="grid">
         <div>
           <p class="eyebrow">03　/　原声</p>
@@ -322,22 +325,24 @@
           <p>琴声、水泡、风车和灯。</p>
           <audio controls preload="none" src="sound/score.wav" aria-label="三十秒版原声"></audio>
           <a href="sound/score.wav" download>30 秒原声</a>　<a href="sound/score-short.wav" download>10 秒原声</a>
+          <!-- dusk-track -->
         </div>
         <div>
           <p class="eyebrow">04　/　分享</p>
           <h2>最近过得怎么样？</h2>
-          <p>送你一颗可以散步的小星球。沿着小路走三分钟，看看最近的日子，在星球上是什么天气。</p>
+          <p>有些话，想留给明天睡醒的自己。沿着小路走一圈，在天黑之前，把信寄出去。</p>
           <a href="copy.txt">小红书文案与画面简介 ↗</a>
         </div>
       </section>
     </main>
-    <footer><span>你的小星球</span><span>黄昏手记　✦　此刻留念</span></footer>
+    <footer><span>你的小星球</span><span>星球邮局　✦　明天见</span></footer>
     <script>
       const player = document.querySelector("video"),
         save = document.getElementById("save");
       const details = {
         "30s": document.getElementById("info").textContent,
         "10s": "十秒钟，去山坡看一场日落。",
+        Dusk: "一路坐到天黑。看晚霞沉下去，等一颗流星。",
         Quiet: "关掉字幕与滑杆，留下风声和亮起的灯。",
       };
       const choices = [...document.querySelectorAll("button")];

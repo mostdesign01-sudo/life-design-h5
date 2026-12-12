@@ -71,10 +71,10 @@ def hero(plates, wide=False):
     grad(im, 440, "#151f3a", 0.49)
     grad(im, 380, "#121a34", 0.78, True)
     y = 285 if wide else 87
-    starline(im, "星 球 手 记", y, tracking=5, size=34)
+    starline(im, "星 球 邮 局", y, tracking=5, size=34)
     typeon(im, "你的小星球", y + 139, 126, tracking=16)
     y = 1548 if wide else 1274
-    typeon(im, "最近的你，过得怎么样？", y, 57, tracking=3)
+    typeon(im, "把今天寄给明天的自己", y, 57, tracking=3)
     typeon(im, "约 3 分钟   ·   6 个小站", y + 91, 36, tracking=6, style="body", color=GOLD)
     return im
 
@@ -108,7 +108,7 @@ PAGES = [
         "泉水   ·   健康",
         "最近，睡得好吗？",
         "拖动滑杆，给身体的状态打个分。",
-        "看看脚边这汪泉水的颜色。",
+        "跟着泉边的萤火虫，去下一个小站。",
     ),
     (
         2,
@@ -131,7 +131,7 @@ PAGES = [
         272,
         "双生灯   ·   爱",
         "你想起了谁？",
-        "想想那些彼此牵挂的时刻。",
+        "萤火虫在手心停了一会儿。",
         "感受到几分爱，就亮起几盏灯。",
     ),
     (
@@ -146,9 +146,9 @@ PAGES = [
         6,
         259,
         "星球日记   ·   留言",
-        "留一句话给自己",
-        "比如，明天下班的时候，",
-        "我想绕去河边走一段。",
+        "给明天的我",
+        "写好这句话，把信投进红邮筒。",
+        "「明天下班，去河边走一段。」",
     ),
 ]
 
@@ -178,8 +178,8 @@ def last(plates):
     edge = Image.new("RGBA", (728, 966), CREAM)
     edge.paste(card, (7, 7))
     put(im, edge, 540, 709)
-    typeon(im, "四项分数会印在卡上，日记留给自己。", 1274, 41, tracking=1, style="body")
-    typeon(im, "点「重看旅程」，再走一遍这颗星球。", 1344, 40, tracking=1, style="body", color=GOLD)
+    typeon(im, "翻到背面，读一读写给自己的信。", 1274, 41, tracking=1, style="body")
+    typeon(im, "分享时，只有正面的风景和分数。", 1344, 40, tracking=1, style="body", color=GOLD)
     return im
 
 
@@ -188,10 +188,10 @@ def wide(plates):
     fade = Image.new("RGB", im.size, "#131d39")
     a = np.clip(1.08 - np.linspace(0, 1, 1920) * 1.77, 0, 0.28)
     im.paste(fade, (0, 0), Image.fromarray(np.tile(255 * a, (1080, 1)).astype(np.uint8)))
-    left(im, "星球手记", 166, 292, 42, 13, "body", GOLD)
+    left(im, "星球邮局", 166, 292, 42, 13, "body", GOLD)
     left(im, "你的小星球", 151, 481, 134, 12)
     left(im, "沿着小路走一圈，", 166, 677, 52, 3, "body")
-    left(im, "给今天的自己寄张明信片。", 166, 762, 52, 3, "body")
+    left(im, "把今天寄给明天的自己。", 166, 762, 52, 3, "body")
     put(im, glint(21), 445, 292)
     return im
 

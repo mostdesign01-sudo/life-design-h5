@@ -65,6 +65,18 @@ export function createSound() {
     src.stop(t + duration + 0.05);
   }
 
+  // Two short, slightly inharmonic resonances give the wood a dry tap.
+  function wood(when, freq, gain) {
+    const t = now() + when;
+    for (const [ratio, level, decay] of [[1, 1, .14], [2.72, .38, .065]]) {
+      const osc = ctx.createOscillator();
+      osc.frequency.value = freq * ratio;
+      osc.connect(envGain(t, gain * level, .003, decay)).connect(master);
+      osc.start(t);
+      osc.stop(t + decay + .01);
+    }
+  }
+
   // Ambient bed: a slow, detuned major-ninth pad behind a lowpass that opens with the play score.
   function startAmbient() {
     ambientFilter = ctx.createBiquadFilter();
@@ -97,7 +109,8 @@ export function createSound() {
 
   function applyMute() {
     if (!master) return;
-    master.gain.setTargetAtTime(muted ? 0 : 0.8, now(), 0.2);
+    const quiet = muted || document.hidden;
+    master.gain.setTargetAtTime(quiet ? 0 : 0.8, now(), quiet ? .015 : .2);
   }
 
   return {
@@ -122,6 +135,7 @@ export function createSound() {
       const data = noiseBuffer.getChannelData(0);
       for (let i = 0; i < data.length; i += 1) data[i] = Math.random() * 2 - 1;
       startAmbient();
+      document.addEventListener("visibilitychange", applyMute);
       applyMute();
       nextPluck = now() + 3;
     },
@@ -137,7 +151,7 @@ export function createSound() {
     },
     // Called every frame: occasional high plucks over the pad, and the pad brightens with play.
     tick(play) {
-      if (!ctx || muted) return;
+      if (!ctx || muted || document.hidden) return;
       brightness += (play - brightness) * 0.02;
       ambientFilter.frequency.setTargetAtTime(380 + brightness * 1500, now(), 0.5);
       if (now() > nextPluck) {
@@ -159,9 +173,26 @@ export function createSound() {
       noise({ gain: 0.06, duration: 0.18, freq: 260, q: 0.9 });
       bell(PENTA[2], { when: 0.05, gain: 0.05, decay: 0.8 });
     },
+    sit() {
+      if (!ctx || muted || document.hidden) return;
+      noise({ gain: .026, duration: .32, freq: 1450, sweepTo: 520 });
+      wood(.09, 185, .014);
+      noise({ when: .14, gain: .016, duration: .22, freq: 780, sweepTo: 1150 });
+    },
+    post() {
+      if (!ctx || muted || document.hidden) return;
+      nextPluck = Math.max(nextPluck, now() + 3.5);
+      // The card leaves the hand, brushes the slot, then lands inside.
+      noise({ gain: .032, duration: .42, freq: 2400, sweepTo: 900 });
+      noise({ when: .61, gain: .027, duration: .2, freq: 1600, sweepTo: 3200 });
+      wood(.75, 285, .021);
+      // Answer the high notes of the sign phrase as the camera pulls back.
+      bell(PENTA[3], { when: 1.04, gain: .029, decay: 1.35 });
+      bell(PENTA[0], { when: 1.36, gain: .035, decay: 2.15 });
+    },
     // Each stop resolves the same five-note scale in its own rhythm.
     reply(id, score = 5) {
-      if (!ctx || muted) return;
+      if (!ctx || muted || document.hidden) return;
       nextPluck = now() + 3.5;
       const phrase = (notes, interval, decay) => notes.forEach((n, i) => {
         bell(PENTA[n], { when: i * interval, gain: .078 / (1 + i * .22), decay });

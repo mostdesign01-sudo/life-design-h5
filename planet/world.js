@@ -111,7 +111,7 @@ export function createWorld(canvas) {
   const layout = {
     spring: { dir: dirAt(34, 120), radius: 1.15 / R, labelHeight: 0.7, focus: 1.1, parts: [spring.group] },
     workshop: { dir: dirAt(40, 190), radius: 0.85 / R, labelHeight: 1.55, focus: 1.3, parts: [workshop.group] },
-    bench: { dir: benchDir, radius: 0.55 / R, labelHeight: 1.0, focus: 0.85, parts: [bench.group] },
+    bench: { dir: benchDir, radius: 0.62 / R, labelHeight: 1.0, focus: 0.85, parts: [bench.group] },
     lanterns: { dir: dirAt(32, 52), radius: 0.9 / R, labelHeight: 1.25, focus: 1.05, parts: [lanterns.group] },
     vine: { dir: dirAt(40, 255), radius: 0.6 / R, labelHeight: 1.1, focus: 1.2, parts: [vine.group] },
     sign: { dir: dirAt(20, 305), radius: 0.25 / R, labelHeight: 1.45, focus: 0.9, parts: [sign.group] }
@@ -362,7 +362,8 @@ export function createWorld(canvas) {
 
   function celebrate(id) {
     const group = { spring: spring.group, workshop: workshop.group, lanterns: lanterns.group, bench: bench.group, vine: vine.group, sign: sign.group }[id];
-    if (group) squash(group);
+    // A seated guest and the pack need a stable, load-bearing surface.
+    if (group && id !== "bench") squash(group);
     if (id === "spring") fx.glint = clockTime;
     else if (id === "workshop") {
       fx.flash = clockTime;

@@ -78,7 +78,7 @@ with sync_playwright() as p:
                 print(sid, i, round(time.monotonic() - start, 2), flush=True)
     if args.plates:
         # Full-size art for the cover and carousel. Use the same time code as the cut.
-        for sid, frame in [(0, 22), (1, 78), (2, 73), (3, 82), (4, 83), (5, 39), (6, 29), (7, 131)]:
+        for sid, frame in [(0, 22), (1, 78), (2, 73), (3, 82), (4, 38), (5, 39), (6, 18), (7, 131)]:
             ev("i=>film.setup(i,24)", sid)
             save(args.out / f"plate-{sid}.jpg", ev("i=>film.draw(i)", frame))
         page.close()

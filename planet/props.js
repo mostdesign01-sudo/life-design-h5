@@ -1,4 +1,7 @@
+import { tailorTraveler } from "./tailor.js";
 import * as THREE from "three";
+import { BOX_YAW, SLOT_Y } from "./letter.js";
+import { SEAT, travelHarness } from "./seat.js";
 import { RoundedBoxGeometry } from "../vendor/three-addons/geometries/RoundedBoxGeometry.js";
 import {
   R, shared, seeThrough, patchMaterial, mergeStatic, mergeGeometries,
@@ -544,6 +547,8 @@ export function buildWorkshop() {
   group.add(cap);
 
   const darkWood = mat(0x5a3b28);
+  // The front corners project beyond the curved ground. Sink a sill under the walls.
+  fit(group, new RoundedBoxGeometry(.986, .135, .786, 1, .014), darkWood, 0, -.03, 0);
   const rotor = buildSails(darkWood);
   group.add(rotor);
   timberBeam(group, darkWood, 0, 1.035, 0.48, 0.08, 0.18, 0.19);
@@ -611,7 +616,7 @@ export function buildWorkshop() {
   const stalk = mat(0x587346);
   const petals = mat(0xd69281);
   for (const [x, height] of [[-0.45, 0.40], [-0.39, 0.29], [0.45, 0.32]]) {
-    timberBeam(group, stalk, x, height / 2, 0.49, 0.012, height, 0.012);
+    timberBeam(group, stalk, x, (height - .09) / 2, 0.49, 0.012, height + .09, 0.012);
     for (let i = 0; i < 4; i++) {
       const side = i % 2 ? -1 : 1;
       const leaf = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 0), stalk);
@@ -630,21 +635,19 @@ export function buildWorkshop() {
 
   const bark = mat(0x7a5232);
   const cut = mat(0xe2b884);
+  // Stack across the log axes, following the slope beside the wall.
+  const pile = new THREE.Group();
+  pile.rotation.z = -.22;
+  pile.position.set(.574, .01, 0);
+  group.add(pile);
   for (let i = 0; i < 6; i += 1) {
     const row = i < 3 ? 0 : i < 5 ? 1 : 2;
     const k = i < 3 ? i : i < 5 ? i - 3 : 0;
-    const x = 0.62;
-    const y = 0.06 + row * 0.105;
-    const z = -0.12 + k * 0.125 + row * 0.062;
-    const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.4, 10), bark);
-    cyl.rotation.x = Math.PI / 2;
-    cyl.position.set(x, y, z);
-    group.add(cyl);
-    [-0.2, 0.2].forEach(dz => {
-      const disc = new THREE.Mesh(new THREE.CircleGeometry(0.058, 12), cut);
-      disc.position.set(x, y, z + dz);
-      if (dz < 0) disc.rotation.y = Math.PI;
-      group.add(disc);
+    const x = (k + row / 2) * .118;
+    const y = row * .102;
+    fit(pile, new THREE.CylinderGeometry(.06, .06, .4, 12), bark, x, y, 0, Math.PI / 2);
+    [-.202, .202].forEach(z => {
+      fit(pile, new THREE.CircleGeometry(.054, 12), cut, x, y, z, 0, z < 0 ? Math.PI : 0);
     });
   }
 
@@ -749,16 +752,16 @@ export function buildLanterns() {
   const halos = [];
 
   [-1, 1].forEach(side => {
-    const plinth = new THREE.Mesh(new RoundedBoxGeometry(0.225, 0.2, 0.225, 2, 0.025), stone);
-    plinth.position.set(side * 0.85, 0, 0);
+    const plinth = new THREE.Mesh(new RoundedBoxGeometry(0.225, 0.28, 0.225, 2, 0.025), stone);
+    plinth.position.set(side * 0.85, -.04, 0);
     group.add(plinth);
 
     const pivot = new THREE.Group();
     pivot.userData.keep = true;
     pivot.position.x = side * 0.85;
 
-    const post = new THREE.Mesh(new RoundedBoxGeometry(0.1, 0.96, 0.1, 2, 0.02), wood);
-    post.position.y = 0.58;
+    const post = new THREE.Mesh(new RoundedBoxGeometry(0.1, 1, 0.1, 2, 0.02), wood);
+    post.position.y = 0.56;
     const arm = new THREE.Mesh(new RoundedBoxGeometry(0.28, 0.045, 0.05, 2, 0.012), wood);
     arm.position.set(-side * 0.1, 0.98, 0);
     const brace = new THREE.Mesh(new RoundedBoxGeometry(0.16, 0.03, 0.03, 2, 0.008), wood);
@@ -848,12 +851,12 @@ export function buildBench() {
     for (let i = 0; i < uv.count; i++) uv.setY(i, (row + .035 + .85 * uv.getY(i)) / 6);
     return fit(group, geo, wood, 0, y, z, rx);
   };
-  [-.09, .03, .15].forEach((z, i) => plank(i, 1.09, .045, .108, .3, z));
+  [-.09, .03, .15].forEach((z, i) => plank(i, SEAT.width, .045, .108, SEAT.top - .0225, z));
   [.44, .564].forEach((y, i) => {
-    plank(i + 3, 1.09, .105, .051, y, -.148 - .024 * i, -.18);
+    plank(i + 3, SEAT.width, .105, .051, y, -.148 - .024 * i, -.18);
   });
   for (const side of [-1, 1]) {
-    const x = side * .428;
+    const x = side * .496;
     // The feet sink into the slope. Open ironwork lets sunset show through.
     const arch = [[-.191,-.08],[-.152,.18],[-.112,.258],[.1,.258],[.151,.18],[.198,-.08]];
     const back = [[-.082,.24],[-.17,.305],[-.191,.45],[-.227,.636]];
@@ -871,10 +874,10 @@ export function buildBench() {
     for (const z of [-.173,.174]) {
       fit(group, new THREE.CylinderGeometry(.034, .047, .061, 10), BRASS, x, .046, z);
     }
-    starInlay(group, side * .314, .565, -.208, .034);
+    starInlay(group, side * .364, .565, -.208, .034);
   }
   // Back brace and the brass rails are hidden beneath the seat at eye level.
-  fit(group, new RoundedBoxGeometry(.89,.04,.041,1,.009), INK_IRON, 0,.239,-.154);
+  fit(group, new RoundedBoxGeometry(1.02,.04,.041,1,.009), INK_IRON, 0,.239,-.154);
   addBlob(group, 0.72, 0.58, 0x30251b);
   return { group: mergeStatic(shadow(group)) };
 }
@@ -893,9 +896,11 @@ function spiralStem(turns, height, radius, phase, curl = 0.12) {
     const arc = Math.sin(Math.PI * t);
     const a = phase + sweep * turns + .42 * arc * Math.sin(sweep * 1.65 + phase);
     const r = radius * (1 - t * .32 + .23 * Math.cos(a * 2 + phase) - .16 * Math.sin(sweep));
+    // Bury the open ends of the thick stems even when the knot expands.
+    const depth = .14 * Math.max(0, 1 - 10 * t) ** 2;
     pts.push(new THREE.Vector3(
       Math.cos(a) * r + .093 * Math.sin(sweep + phase) * arc,
-      t * height + .138 * Math.sin(a + .67 * phase) * arc,
+      t * height + .138 * Math.sin(a + .67 * phase) * arc - depth,
       Math.sin(a) * r + .074 * Math.cos(sweep * 1.5) * arc
     ));
   }
@@ -1056,13 +1061,13 @@ export function buildSignpost() {
   // The box turns across the path so the letter faces the final approach.
   const box = new THREE.Group();
   box.position.y = .532;
-  box.rotation.y = -.14;
+  box.rotation.y = BOX_YAW;
   fit(box, rounded(.398, .298, .257, .046), lacquer, 0, 0, 0);
   fit(box, rounded(.427, .044, .286, .018), BRASS, 0, -.145, 0);
   fit(box, rounded(.434, .055, .30, .023), lacquer, 0, .123, 0);
   for (const side of [-1, 1]) {
-    fit(box, rounded(.023, .048, .188, .008), BRASS, side * .196, .031, 0);
-    fit(box, rounded(.026, .021, .156, .006), INK_IRON, side * .197, .032, 0);
+    fit(box, rounded(.023, .048, .228, .008), BRASS, side * .196, SLOT_Y - box.position.y, 0);
+    fit(box, rounded(.026, .021, .201, .006), INK_IRON, side * .197, SLOT_Y - box.position.y, 0);
     // The far side gets the same letter, so walking around it never reveals a blank face.
     const letter = new THREE.Group();
     letter.position.set(0, -.009, side * .127);
@@ -1115,13 +1120,20 @@ function buildProceduralTraveler() {
   const hairMat = mat(0x3b2a20);
   const beanieMat = mat(0x4f7773, { roughness: 1, envMapIntensity: 0.10 });
 
+  // The stock capsule has one long strip between its caps. Add rings at the
+  // knee so the bent cloth can follow the leg around the front of the seat.
+  const profile = new THREE.Path();
+  profile.absarc(0, -.14, .046, 1.5 * Math.PI, 0);
+  for (let i = -3; i <= 4; i++) profile.lineTo(.046, i * .02);
+  profile.absarc(0, .14, .046, 0, Math.PI / 2);
+  const trouserLeg = new THREE.LatheGeometry(profile.getPoints(4), 10);
   const legs = [-1, 1].map(side => {
     const pivot = new THREE.Group();
     pivot.userData.keep = true;
     // Storybook proportions: short sturdy legs under a big head (about 2.6 heads tall).
     pivot.position.set(side * 0.075, 0.38 * LEG, 0);
     pivot.scale.set(1.18, LEG, 1.18);
-    const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.046, 0.28, 4, 10), pants);
+    const leg = new THREE.Mesh(trouserLeg, pants);
     leg.position.y = -0.18;
     const boot = new THREE.Mesh(new RoundedBoxGeometry(0.1, 0.07, 0.16, 2, 0.025), mat(0x6b4429));
     boot.position.set(0, -0.36, 0.02);
@@ -1224,9 +1236,12 @@ function buildProceduralTraveler() {
   addHalo(charm, lamp.position, 0.22);
   pack.add(charm);
   body.add(pack);
+  const straps = [];
   [-1, 1].forEach(side => {
     const strap = new THREE.Mesh(new RoundedBoxGeometry(0.045, 0.3, 0.02, 2, 0.008), mat(0x5f5236));
     strap.position.set(side * 0.09, 0.61, 0.13);
+    strap.userData.keep = true;
+    straps.push(strap);
     body.add(strap);
   });
 
@@ -1252,10 +1267,11 @@ function buildProceduralTraveler() {
     if (!legs.includes(child)) child.position.y -= PROCEDURAL_DROP;
   });
 
-  addBlob(group, 0.3, 0.45);
+  const contact = addBlob(group, 0.3, 0.45);
   shadow(group);
   mergeStatic(body);
-  return { group, body, legs, arms, head, pack, charm, eyes, scarf, drop: PROCEDURAL_DROP };
+  const harness = seated => straps.forEach(m => { m.visible = !seated; });
+  return { group, contact, harness, body, legs, arms, head, pack, charm, eyes, scarf, drop: PROCEDURAL_DROP };
 }
 
 async function loadTraveler(traveler) {
@@ -1277,6 +1293,8 @@ async function loadTraveler(traveler) {
   const legs = [part("legL"), part("legR")];
   const arms = [part("armL"), part("armR")];
 
+  const harness = travelHarness(body,pack);
+  tailorTraveler({body,head,pack,arms,legs,eyes,scarf,charm});
   shadow(scene);
   scene.traverse(node => {
     if (!node.isMesh) return;
@@ -1289,7 +1307,7 @@ async function loadTraveler(traveler) {
   body.position.y = traveler.body.position.y;
   body.scale.copy(traveler.body.scale);
   head.rotation.copy(traveler.head.rotation);
-  pack.position.y += traveler.pack.position.y - (0.58 - traveler.drop);
+  if (!traveler.seatedBody) pack.position.y += traveler.pack.position.y - (0.58 - traveler.drop);
   pack.rotation.copy(traveler.pack.rotation);
   charm.rotation.copy(traveler.charm.rotation);
   scarf.rotation.copy(traveler.scarf.rotation);
@@ -1299,7 +1317,12 @@ async function loadTraveler(traveler) {
   const previous = traveler.body;
   traveler.group.add(scene);
   traveler.group.remove(previous);
-  Object.assign(traveler, { body, head, pack, charm, scarf, legs, arms, eyes, drop: TRAVELER_DROP });
+  Object.assign(traveler, { body, harness, head, pack, charm, scarf, legs, arms, eyes, drop: TRAVELER_DROP });
+  // If the GLB arrives between two seated frames, never carry a reference
+  // to the retired pose into a subsequent walk.
+  traveler.seatedBody = null;
+  traveler.contact.visible = true;
+  traveler.group.scale.setScalar(1);
   // Only the procedural body is retired. The contact shadow and shared texture
   // maps still belong to the page, as does Three's shared sprite geometry.
   const materials = new Set();

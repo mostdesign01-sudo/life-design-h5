@@ -2,8 +2,8 @@
 import * as THREE from "three";
 import { createWorld, buildTraveler, surfaceRadius, POLE, SUN, R } from "./world.js";
 import { dirAt, shared } from "./geo.js";
+import { createLetter, postSpot } from "./letter.js";
 import { createActing } from "./acting.js";
-import { TRAVELER_DROP } from "./props.js";
 let seed = 146;
 Math.random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const canvas = document.querySelector("#scene"),
@@ -15,6 +15,7 @@ const T = buildTraveler();
 scene.add(T.group);
 const waitUntil = performance.now() + 15000;
 while (T.head.name !== "head" && performance.now() < waitUntil) await new Promise((r) => setTimeout(r, 45));
+const letter = createLetter(scene,T,objects);
 const actor = { speed: 0, phase: 0, sitting: false };
 const act = createActing(T,actor,{land:-100,hop:-100},{matches:false});
 const V = THREE.Vector3,
@@ -55,22 +56,6 @@ function walk(dir, face, t, phase = 0, s = 0) {
     new THREE.Matrix4().makeBasis(new V().crossVectors(dir, face), dir, face),
   );
 
-}
-function sit(t) {
-  actor.sitting = true;
-  actor.speed = 0;
-  const bench = objects.bench.parts[0];
-  bench.updateMatrixWorld(true);
-  T.group.position.copy(bench.localToWorld(new V(0, -0.06 + (T.drop ?? TRAVELER_DROP), 0.07)));
-  T.group.quaternion.copy(bench.quaternion);
-  T.legs.forEach((l, i) =>
-    l.rotation.set(-1.45 + 0.08 * Math.sin(t * 2.1 + i * 2), 0, (i ? 1 : -1) * 0.06),
-  );
-  T.arms.forEach((a, i) => a.rotation.set(-0.55, 0, (i ? 1 : -1) * 0.12));
-  T.body.scale.set(1, 1 + 0.013 * Math.sin(t * 2), 1);
-  T.body.position.y = 0;
-  T.head.rotation.set(-0.12 + 0.06 * Math.cos(t * 1.6), 0.18 * Math.sin(t * 1.2), -0.07);
-  T.scarf.rotation.z = 0.09 + 0.13 * Math.sin(t * 3);
 }
 const ids = [null, "spring", "workshop", "bench", "lanterns", "vine", "sign", null];
 function pose(i, t) {
@@ -131,13 +116,14 @@ function pose(i, t) {
     view = mix(4.6, 4.15, u);
   }
   if (i === 6) {
-    az = 2.44 + 0.34 * u;
-    el = 19;
-    h = 0.55;
-    view = mix(4.15, 4.9, u);
+    front.set(0,0,1).applyQuaternion(obj.parts[0].quaternion);
+    az = -.49 - .18*u;
+    el = 14;
+    h = 0.72;
+    view = mix(3.96, 3.18, u);
   }
-  const here = stepOut(n, where, dist);
-  if (i === 3) sit(t);
+  const here = i===6 ? postSpot(obj,R) : stepOut(n, where, dist);
+  if (i === 3) { actor.sitting = true; actor.speed = 0; }
   else walk(here, toward(here, n), t, (travel * Math.PI) / 0.6, i === 2 ? 0.73 * (1 - S(0.83, 1.9, t)) : 0);
   const look = n.clone().multiplyScalar(R + h);
   if (i !== 3)
@@ -173,7 +159,7 @@ function animate(i, t, dt) {
   if (i === 7 || i === 6) values.play = 0.92;
   world.setTargets(values);
   world.snap();
-  world.setDiaryReady(i >= 6, i === 7);
+  world.setDiaryReady(i >= 6, i === 7 || (i===6 && t>1.45));
   world.setChapter(id,10);
   world.setCoverPage(obj ? 0 : 1);
   world.setBenchGaze(i === 3 ? 1 : 0);
@@ -190,7 +176,10 @@ function animate(i, t, dt) {
       tree.visible = tree.position.angleTo(obj.dir) > 0.91;
   }
   pose(i, t);
-  act(dt, time, obj);
+  actor.writing = i===6;
+  actor.delivering = i===6 ? Math.max(0,t-.7) : -1;
+  act(dt, time, t < -.1 && i!==3 ? null : obj);
+  letter.update(t<-.1 ? null : id,time,false,i===7,actor.delivering);
   shared.uFeet.value.copy(T.group.position);
   return time;
 }

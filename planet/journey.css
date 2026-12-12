@@ -303,3 +303,50 @@ body:not(.is-intro) #sunsetBtn { display:none; }
   #twilight[open]::after {content:""; position:absolute; inset:0; background:#141c38; pointer-events:none; animation:open-sky .74s both;}
   @keyframes open-sky {from{opacity:1}to{opacity:0}}
 }
+
+/* The ink mark stays outside the title and the close button's tap area. */
+.ink-stamp {
+  position:absolute; top:14px; right:58px; width:50px; height:50px;
+  display:grid; place-items:center; color:var(--station); opacity:.82;
+  border:1.5px solid currentColor; border-radius:50%; transform:rotate(-13deg);
+  pointer-events:none;
+}
+.ink-stamp::after { content:""; position:absolute; inset:3px; border:1px dashed currentColor; border-radius:50%; }
+.ink-stamp svg { width:27px; height:27px; stroke:currentColor; fill:none; stroke-width:1.5px; stroke-linecap:round; stroke-linejoin:round; }
+.ink-stamp ~ .sheet-title { padding-right:82px; }
+.read-note { right:54px; }
+.sheet:has(.postcard-wrap) .sheet-kicker::after { content:none; }
+.sheet[data-station="bench"] .sit-link { right:54px; }
+.sheet .postcard-wrap { position:relative; width:fit-content; max-width:100%; margin-inline:auto; }
+.postcard-wrap.is-letter img { visibility:hidden; pointer-events:none; }
+#noteBack {
+  position:absolute; inset:0; border-radius:10px; overflow:auto; overscroll-behavior:contain;
+  padding:clamp(20px,4vh,36px) 9%; text-align:left;
+  background:radial-gradient(ellipse at 35% 16%,#fffdf3,#faebc8);
+  border:1px solid #e8d6ae; box-shadow:0 7px 19px #342d5129, inset 0 0 0 6px #fff9eaca;
+  font-family:var(--font-display); color:#493927;
+}
+#noteBack h3 { font-size:20px; margin:20px 0; }
+#noteBack p { margin:0; font-size:17px; line-height:34px; white-space:pre-wrap; overflow-wrap:anywhere;
+  background:repeating-linear-gradient(transparent 0 33px,#9c805138 33px 34px); }
+#noteBack footer { text-align:right; font-size:15px; letter-spacing:.14em; margin:30px 0 5px; }
+.note-mark { display:grid; place-items:center; width:39px; height:39px; float:right;
+  border:3px double; border-radius:100%; color:#a85035; transform:rotate(14deg); }
+@media(max-width:360px) {
+  .ink-stamp { width:39px; height:39px; right:44px; top:10px; }
+  .ink-stamp svg { width:21px; height:21px; }
+  .ink-stamp ~ .sheet-title { padding-right:0; }
+  .read-note, .sheet[data-station="bench"] .sit-link { right:54px; padding-inline:6px; }
+  .sheet[data-station="bench"] .sheet-kicker::after { content:none; }
+}
+@media (orientation:landscape) and (max-height:560px) {
+  .sheet .postcard-wrap.is-letter { width:min(100%,360px); }
+  #noteBack { padding:12px 7%; }
+  #noteBack h3 { margin:8px 0 12px; font-size:18px; }
+}
+@media(prefers-reduced-motion:no-preference) {
+  .ink-stamp { animation:seal-letter .45s .04s both; }
+  @keyframes seal-letter { from { transform:rotate(-21deg) scale(1.34); opacity:0; } 64% { transform:rotate(-13deg) scale(.93); opacity:1; } }
+  #noteBack:not([hidden]), .postcard-wrap:not(.is-letter) img { animation:turn-letter .44s cubic-bezier(.18,.7,.23,1) both; }
+  @keyframes turn-letter { from { opacity:0; transform:perspective(800px) rotateY(-73deg); } }
+}
